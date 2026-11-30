@@ -1,0 +1,1790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MFP Vouchers">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1E6650">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
+<title>MFP Vouchers</title>
+<script src="/shim.js?v=3"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+/* Layout: a single-column voucher book — summary strip and slip list; an editor that mirrors MFP's paper voucher (header fields, then Account / Description / Debit / Credit lines with a balancing total); a detail view showing the filed A4 voucher. */
+:root{
+  --bg:#F3F5F3; --card:#FFFFFF; --ink:#18211D; --muted:#5B6A63; --line:#D3DBD7; --soft:#E8EDEA;
+  --accent:#1E6650; --accent-ink:#FFFFFF;
+  --pay:#A9442F; --rec:#2C5C9A; --jnl:#86671B; --trf:#3F6E73; --ok:#2E7D4F; --warn:#9A6A00; --bad:#B3261E;
+  --ai:#FFF4CC;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow","PingFang HK","Noto Sans HK",sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,"PingFang HK","Noto Sans HK","Microsoft JhengHei",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:6px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111614; --card:#19201D; --ink:#E4EBE7; --muted:#97A59E; --line:#2D3833; --soft:#212A26;
+  --accent:#5BBE9C; --accent-ink:#0D1B16;
+  --pay:#E8907A; --rec:#8DB2EA; --jnl:#D9BC6A; --trf:#8EC5C9; --ok:#7FCB9C; --warn:#E3B95A; --bad:#F2A49D;
+  --ai:#3A3418; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#111614; --card:#19201D; --ink:#E4EBE7; --muted:#97A59E; --line:#2D3833; --soft:#212A26;
+  --accent:#5BBE9C; --accent-ink:#0D1B16;
+  --pay:#E8907A; --rec:#8DB2EA; --jnl:#D9BC6A; --trf:#8EC5C9; --ok:#7FCB9C; --warn:#E3B95A; --bad:#F2A49D;
+  --ai:#3A3418; color-scheme:dark;}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+.wrap{max-width:780px;margin:0 auto;padding:0 16px;padding-block:14px 48px}
+header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:6px 14px;border-bottom:2px solid var(--ink)}
+.brand h1{font-family:var(--f-display);font-weight:700;font-size:1.6rem;letter-spacing:.01em;margin:0;line-height:1.1}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:.82rem;letter-spacing:.04em;text-transform:uppercase}
+nav.tabs{display:flex;gap:6px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:9px 14px;font-weight:600;font-size:.9rem;min-height:40px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.ghost{background:transparent}
+.btn.small{padding:5px 10px;min-height:34px;font-size:.84rem}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.banner{margin-top:14px;padding:10px 12px;border-radius:var(--r);background:var(--soft);font-size:.9rem}
+.banner.bad{color:var(--bad)}
+
+/* summary + list */
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:16px}
+.summary div{background:var(--card);padding:10px 12px;min-width:0}
+.summary small{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.summary b{font-family:var(--f-mono);font-weight:500;font-size:1.05rem;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+@media (max-width:560px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.filters input[type=month],.filters input[type=search]{border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:8px 10px;min-height:40px}
+.filters input[type=search]{flex:1 1 160px;min-width:0}
+.ledgerbar{margin-top:10px;font-size:.86rem;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.ledgerbar a{color:var(--accent);font-weight:600}
+.ledgerbar.bad{color:var(--bad)}
+.ledger-confirm{margin-top:10px;border:1px solid var(--accent);border-radius:var(--r);padding:12px;background:var(--card)}
+.ledger-confirm p{margin:0 0 10px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chips .btn{padding:6px 11px;min-height:36px;font-size:.85rem}
+.list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:0 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px 10px 0;text-align:left;width:100%}
+.row:hover{border-color:var(--muted)}
+.row .stripe{align-self:stretch;border-radius:0 3px 3px 0;background:var(--t)}
+.t-payment{--t:var(--pay)} .t-receipt{--t:var(--rec)} .t-journal{--t:var(--jnl)} .t-transfer{--t:var(--trf)}
+.row .main{min-width:0}
+.row .l1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.no{font-family:var(--f-mono);font-size:.82rem;color:var(--t)}
+.party{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.row .l2{color:var(--muted);font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.amt{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.amt small{display:block;color:var(--muted);font-size:.75rem}
+.pill{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:99px;border:1px solid currentColor}
+.pill.draft{color:var(--warn)} .pill.approved{color:var(--ok)} .pill.changed{color:var(--bad)} .pill.deleted{color:var(--bad)}
+.role{display:inline-block;margin-left:6px;padding:0 7px;border-radius:99px;border:1px solid currentColor;font-size:.68rem;letter-spacing:.06em;color:var(--accent)}
+.summary .tile{background:var(--card);padding:10px 12px;min-width:0;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.summary .tile[aria-pressed="true"]{background:var(--soft);box-shadow:inset 0 -3px 0 var(--warn)}
+.formnote{padding:9px 11px;border-radius:var(--r);background:var(--soft);border-left:4px solid var(--warn);font-size:.88rem}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:9;overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 24px;display:flex;flex-direction:column;gap:10px;align-items:center}
+.lightbox img{max-width:100%;height:auto;background:#fff}
+.lightbox .btn{align-self:flex-end}
+.empty{border:1px dashed var(--line);border-radius:var(--r);padding:28px 18px;text-align:center;color:var(--muted);margin-top:14px}
+.empty strong{color:var(--ink);display:block;font-family:var(--f-display);font-size:1.15rem;margin-bottom:4px}
+
+/* editor */
+.slip{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.slip-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:3px double var(--t,var(--line))}
+.slip-head h2{margin:0;font-family:var(--f-display);font-size:1.25rem;color:var(--t);text-wrap:balance}
+.slip-head .zh{font-weight:500;margin-left:6px}
+.slip-body{padding:14px;display:flex;flex-direction:column;gap:16px}
+.typepick{display:flex;gap:6px;flex-wrap:wrap}
+.sect{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-bottom:6px}
+.photos{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.thumb{position:relative;width:84px;height:84px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--soft);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:.75rem;color:var(--muted)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .tag{position:absolute;left:3px;bottom:3px;background:var(--ink);color:var(--bg);font-size:.62rem;padding:0 4px;border-radius:3px}
+.thumb button{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:14px;line-height:1}
+.addphoto{position:relative;width:84px;height:84px;border:1px dashed var(--muted);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.72rem;color:var(--muted);cursor:pointer;text-align:center;gap:2px;line-height:1.2}
+.addphoto span{font-size:1.4rem;line-height:1}
+.addphoto input{position:absolute;width:1px;height:1px;opacity:0}
+.ai-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ai-status{font-size:.88rem;min-width:0;flex:1 1 220px;padding:9px 11px;border-radius:var(--r);background:var(--soft);color:var(--muted);border-left:4px solid var(--line)}
+.ai-status.busy{color:var(--ink);border-left-color:var(--accent)}
+.ai-status.busy::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.5em;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;vertical-align:-1px}
+@media (prefers-reduced-motion:no-preference){.ai-status.busy::before{animation:spin .8s linear infinite}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ai-status.ok{color:var(--ink);border-left-color:var(--ok)}
+.ai-status.warn{color:var(--ink);border-left-color:var(--warn)}
+.ai-status.bad{color:var(--bad);border-left-color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.grid .full{grid-column:1/-1}
+@media (max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label,.lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+input.inp,select.inp,textarea.inp{border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:9px 10px;min-height:42px;width:100%;min-width:0}
+textarea.inp{min-height:44px;resize:vertical}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right}
+.ai input.inp,.ai select.inp,.ai textarea.inp,input.inp.ai,select.inp.ai,textarea.inp.ai{background:var(--ai)}
+.fxrow{display:grid;grid-template-columns:110px 130px minmax(0,1fr);gap:10px;align-items:end}
+@media (max-width:420px){.fxrow{grid-template-columns:1fr 1fr}.fxrow .fxnote{grid-column:1/-1}}
+input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
+.books.warn{color:var(--bad)}
+.fxnote{font-family:var(--f-mono);font-size:.82rem;color:var(--muted);padding-bottom:10px;min-width:0;overflow-wrap:anywhere}
+
+.lines{display:flex;flex-direction:column;gap:8px}
+.ln{border:1px solid var(--line);border-radius:var(--r);padding:10px;display:grid;grid-template-columns:62px minmax(0,1.1fr) minmax(0,1.6fr) 120px 30px;gap:8px;align-items:start;background:var(--card)}
+.ln .side{display:flex;flex-direction:column;gap:4px}
+.ln .side button{min-height:30px;padding:2px 0;font-size:.8rem;font-weight:700;font-family:var(--f-display);border:1px solid var(--line);background:var(--bg);border-radius:4px}
+.ln .side button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ln .amtcol{display:flex;flex-direction:column;gap:3px}
+.ln .hkd{font-family:var(--f-mono);font-size:.76rem;color:var(--muted);text-align:right;min-height:1em}
+.ln .rm{width:30px;height:30px;border:0;background:transparent;color:var(--muted);font-size:18px;border-radius:50%}
+.ln .rm:hover{background:var(--soft);color:var(--bad)}
+.ln .newacc{margin-top:4px}
+@media (max-width:640px){
+  .ln{grid-template-columns:minmax(0,1fr) 120px 30px;grid-template-areas:"acc amt rm" "desc desc desc" "side side side"}
+  .ln .accw{grid-area:acc} .ln .descw{grid-area:desc} .ln .amtcol{grid-area:amt} .ln .rm{grid-area:rm}
+  .ln .side{grid-area:side;flex-direction:row} .ln .side button{flex:1}
+}
+[hidden]{display:none!important}
+.ln.simple{grid-template-columns:minmax(0,1fr) 150px 30px;grid-template-areas:"acc acc rm" "desc desc desc" ". amt amt"}
+@media (min-width:641px){.ln.simple{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 140px 30px;grid-template-areas:"acc desc amt rm"}}
+.ln.simple .accw{grid-area:acc} .ln.simple .descw{grid-area:desc} .ln.simple .amtcol{grid-area:amt} .ln.simple .rm{grid-area:rm}
+.bankrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:420px){.bankrow{grid-template-columns:minmax(0,1fr)}}
+.more{border-top:1px solid var(--line);padding-top:10px}
+.more summary{cursor:pointer;font-weight:600;font-size:.9rem;color:var(--muted);min-height:32px;display:flex;align-items:center}
+.more-body{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.hint{margin:6px 0 0;font-size:.82rem;color:var(--muted)}
+.books{font-size:.76rem;color:var(--muted);margin-top:3px;min-height:1em}
+.ln.simple .books{margin-top:3px}
+.totals.simple{grid-template-columns:minmax(0,1fr) auto}
+.totals{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:baseline;border-top:2px solid var(--ink);padding-top:8px;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.totals span{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-family:var(--f-body);font-weight:600;text-align:right}
+.totals b{font-weight:500;text-align:right}
+.bal{font-size:.86rem;font-weight:600}
+.bal.ok{color:var(--ok)} .bal.bad{color:var(--bad)}
+.err{color:var(--bad);font-size:.88rem;min-height:1.2em}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+/* detail */
+.paper{background:#fff;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.paper img{display:block;width:100%;height:auto}
+.docs{display:flex;gap:10px;flex-wrap:wrap}
+.docs a{display:flex;align-items:center;justify-content:center;width:110px;height:110px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--soft);color:var(--muted);font-family:var(--f-mono);font-size:.8rem;text-decoration:none}
+.docs img{width:100%;height:100%;object-fit:cover;display:block}
+.meta{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:.88rem;color:var(--muted)}
+.back{margin-top:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-size:.9rem;max-width:calc(100% - 32px);z-index:5}
+@media (prefers-reduced-motion:no-preference){.row{transition:border-color .12s}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>MFP Vouchers</h1>
+      <p>Ming Fong Paper Ltd · 憑單簿 <span class="role" id="role-chip" hidden></span></p>
+    </div>
+    <nav class="tabs">
+      <button class="btn" id="tab-list" aria-pressed="true">Vouchers</button>
+      <button class="btn primary" id="tab-new">+ New voucher</button>
+      <button class="btn" id="tab-settings" aria-pressed="false" aria-label="Settings">Settings</button>
+    </nav>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <!-- LIST -->
+  <section id="view-list">
+    <div class="summary">
+      <div><small>Paid out (HKD)</small><b id="s-pay">–</b></div>
+      <div><small>Received (HKD)</small><b id="s-rec">–</b></div>
+      <div><small>Vouchers</small><b id="s-count">–</b></div>
+      <button type="button" class="tile" id="tile-await" aria-pressed="false"><small>Awaiting approval</small><b id="s-draft">–</b></button>
+    </div>
+    <div class="filters">
+      <input type="month" id="f-month" aria-label="Month">
+      <div class="chips" id="f-type">
+        <button class="btn" data-type="all" aria-pressed="true">All</button>
+        <button class="btn" data-type="payment" aria-pressed="false">PV</button>
+        <button class="btn" data-type="receipt" aria-pressed="false">RV</button>
+        <button class="btn" data-type="journal" aria-pressed="false">JV</button>
+        <button class="btn" data-type="transfer" aria-pressed="false">TR</button>
+      </div>
+      <input type="search" id="f-q" placeholder="Search pay to, no., account…" aria-label="Search">
+      <button class="btn primary" id="btn-post">Post to ledger</button>
+      <button class="btn" id="btn-export">Export CSV</button>
+    </div>
+    <div class="ledgerbar" id="ledgerbar"><span id="ledger-status">General ledger: not linked yet. Add the Google Sheet link in Settings.</span> <a id="ledger-link" href="#" target="_blank" rel="noopener" hidden>Open ledger</a></div>
+    <div class="ledger-confirm" id="ledger-confirm" hidden>
+      <p id="ledger-confirm-text"></p>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="btn-post-go">Post now</button><button class="btn ghost" id="btn-post-cancel">Cancel</button></div>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="empty" id="empty">
+      <strong>Opening the voucher book…</strong>
+      <span>Tap <b>+ New voucher</b>, add a photo or PDF of the cheque, bank advice or invoice, and the voucher fills itself in.</span>
+    </div>
+  </section>
+
+  <!-- FORM -->
+  <section id="view-form" hidden>
+    <form class="slip" id="form" novalidate>
+      <div class="slip-head" id="form-head">
+        <h2 id="form-title"><span class="tt">Payment Voucher</span><span class="zh">付款憑單</span></h2>
+        <span class="no" id="form-no">New</span>
+      </div>
+      <div class="slip-body">
+        <div class="formnote" id="form-note" hidden></div>
+        <div class="typepick" id="typepick" role="group" aria-label="Voucher type">
+          <button type="button" class="btn" data-type="payment">Payment 付款</button>
+          <button type="button" class="btn" data-type="receipt">Receipt 收款</button>
+          <button type="button" class="btn" data-type="journal">Journal 記賬</button>
+          <button type="button" class="btn" data-type="transfer">Transfer 轉賬</button>
+        </div>
+
+        <div>
+          <div class="sect">Supporting documents</div>
+          <div class="photos" id="photos">
+            <label class="addphoto" id="addphoto"><span>＋</span>Photo<br>or PDF<input type="file" id="photo-input" accept="image/*,application/pdf" multiple></label>
+          </div>
+        </div>
+        <div class="ai-bar">
+          <button type="button" class="btn" id="btn-read" hidden>Read again</button>
+          <span class="ai-status" id="ai-status">Add the cheque copy, bank advice, invoice or receipt. It is read straight away.</span>
+        </div>
+
+        <div class="grid">
+          <div class="field"><label for="v-date">Date</label><input class="inp" type="date" id="v-date" required></div>
+          <div class="field"><label for="v-no">Voucher No.</label><input class="inp num" style="text-align:left" id="v-no" autocomplete="off" placeholder="PV2610006"></div>
+          <div class="field"><label for="v-payto" id="payto-label">Pay To</label><input class="inp" id="v-payto" autocomplete="off"></div>
+          <div class="field"><label for="v-dept">Your department</label><select class="inp" id="v-dept"></select></div>
+        </div>
+
+        <div class="fxrow" id="fxrow">
+          <div class="field"><label for="v-cur">Currency</label>
+            <select class="inp" id="v-cur"><option>HKD</option><option>USD</option><option>RMB</option><option>EUR</option><option>TWD</option><option>THB</option><option>JPY</option></select></div>
+          <div class="field" id="rate-wrap"><label for="v-rate">Book rate to HKD</label><input class="inp num" id="v-rate" readonly tabindex="-1" placeholder="—"></div>
+          <div class="fxnote" id="fxnote"></div>
+          <div class="books" id="rate-hint" style="grid-column:1/-1"></div>
+        </div>
+
+        <div id="xfer-wrap" hidden>
+          <div class="sect">Transfer between MFP's own accounts</div>
+          <div class="grid">
+            <div class="field"><label for="t-from">From</label><select class="inp" id="t-from"></select></div>
+            <div class="field"><label for="t-to">To</label><select class="inp" id="t-to"></select></div>
+            <div class="field"><label for="t-out" id="t-out-label">Amount taken out</label><input class="inp num" id="t-out" inputmode="decimal" autocomplete="off"></div>
+            <div class="field"><label for="t-in" id="t-in-label">Amount received</label><input class="inp num" id="t-in" inputmode="decimal" autocomplete="off"></div>
+            <div class="field" id="t-book-wrap"><label for="t-book">MFP's book rate for USD</label><input class="inp num" id="t-book" readonly tabindex="-1" placeholder="—"><div class="books" id="t-book-hint"></div></div>
+          </div>
+          <div class="fxnote" id="t-note" style="padding:8px 0 0"></div>
+        </div>
+
+        <div id="simple-wrap">
+          <div class="sect" id="items-label">Paid for</div>
+          <div class="lines" id="items"></div>
+          <button type="button" class="btn small" id="add-item" style="margin-top:8px">+ Add item</button>
+          <div class="sect" id="bank-label" style="margin-top:16px">Paid from</div>
+          <div class="bankrow">
+            <div class="field"><label for="v-bank" id="bank-sel-label">How was it paid?</label><select class="inp" id="v-bank"></select><div class="books" id="bank-books"></div></div>
+            <div class="field" id="ded-wrap" hidden><label for="v-ded">Bank charges deducted</label><input class="inp num" id="v-ded" inputmode="decimal" autocomplete="off" placeholder="If any"><div class="books" id="ded-books">Books to: Bank Charge</div></div>
+            <div class="field" id="cheque-wrap"><label for="v-cheque">Cheque No.</label><input class="inp num" style="text-align:left" id="v-cheque" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="If paid by cheque, e.g. 107380 or AB1234"></div>
+            <div class="field" id="bkdesc-wrap" hidden style="grid-column:1/-1"><label for="v-bkdesc" id="bkdesc-label">Bank line description (accountant)</label><input class="inp" id="v-bkdesc" autocomplete="off" placeholder="e.g. SCB#107380, or the bank transaction ref"><div class="books">Printed on the Paid from line. Filled with SCB#cheque no. when a cheque no. is given.</div></div>
+          </div>
+        </div>
+
+        <div id="adv-wrap" hidden>
+          <div class="sect" id="lines-label">Entries · amounts in HKD</div>
+          <div class="lines" id="lines"></div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button type="button" class="btn small" id="add-dr">+ Debit line</button>
+            <button type="button" class="btn small" id="add-cr">+ Credit line</button>
+          </div>
+        </div>
+        <div class="totals" id="totals"></div>
+
+        <details class="more">
+          <summary>More options</summary>
+          <div class="more-body">
+            <div class="field"><label for="v-accno">Account No. (printed)</label><input class="inp" id="v-accno" autocomplete="off" placeholder="Optional"></div>
+            <div class="field"><label for="v-notes">Internal notes (not printed)</label><textarea class="inp" id="v-notes" placeholder="Optional"></textarea></div>
+            <div><button type="button" class="btn small" id="toggle-adv">Use full Dr/Cr entry</button>
+              <p class="hint" id="adv-hint">For journal entries or vouchers paid from more than one account.</p></div>
+          </div>
+        </details>
+
+        <div class="err" id="form-err" role="alert"></div>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="btn-cancel">Cancel</button>
+          <button type="submit" class="btn primary" id="btn-save">Save voucher</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" hidden>
+    <form class="slip" id="settings-form" novalidate>
+      <div class="slip-head"><h2 style="color:var(--ink)">Settings<span class="zh">設定</span></h2></div>
+      <div class="slip-body">
+        <p class="hint" style="margin:0">These lists decide what staff see on a new voucher. Each choice books to an account, so staff never need to know account names. Write one per line; for the choices, write <b>what staff see = account</b>.</p>
+        <div class="field"><label for="s-depts">Departments</label><textarea class="inp" id="s-depts" rows="5"></textarea></div>
+        <div class="field"><label for="s-spend">Paid for (spending types)</label><textarea class="inp" id="s-spend" rows="12"></textarea><span class="hint">e.g. Client meals &amp; gifts = Entertainment</span></div>
+        <div class="field"><label for="s-payfrom">Paid from</label><textarea class="inp" id="s-payfrom" rows="4"></textarea></div>
+        <div class="field"><label for="s-paidby">Paid on the company's behalf by (journals, 代付)</label><textarea class="inp" id="s-paidby" rows="3"></textarea><span class="hint">e.g. Tommy (paid personally) = Tommy A/C</span></div>
+        <div class="field"><label for="s-recv">Received for (receipts)</label><textarea class="inp" id="s-recv" rows="4"></textarea></div>
+        <div class="field"><label for="s-into">Received into (receipts)</label><textarea class="inp" id="s-into" rows="3"></textarea></div>
+        <div class="field"><label for="s-ledger">General ledger (Google Sheet link)</label><input class="inp" id="s-ledger" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off"><span class="hint">Approved vouchers are posted to this sheet's Journal tab.</span></div>
+        <div class="field"><label for="s-script">Ledger connection (Apps Script web app link)</label><input class="inp" id="s-script" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+          <span class="hint">One-time setup: 1) tap <b>Copy setup code</b>; 2) in the ledger sheet open Extensions → Apps Script, delete what's there, paste, and save; 3) Deploy → New deployment → type Web app, Execute as <b>Me</b>, Who has access <b>Anyone</b> → Deploy, allow access; 4) paste the Web app link here and save settings.</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn small" id="s-copy-script">Copy setup code</button><button type="button" class="btn small" id="s-test-script">Test connection</button><span class="hint" id="s-script-msg"></span></div></div>
+        <div class="field"><label for="s-accounts">Full account list (for the accountant's Dr/Cr entry)</label><textarea class="inp" id="s-accounts" rows="10"></textarea></div>
+        <div class="err" id="s-err" role="alert"></div>
+        <div class="actions"><button type="button" class="btn ghost" id="s-reset">Restore defaults</button><button type="submit" class="btn primary">Save settings</button></div>
+        <div class="field" style="border-top:1px solid var(--line);padding-top:14px;margin-top:6px"><label>Start over</label>
+          <span class="hint">Deletes every voucher, approval and attached document in this app (settings and the ledger link are kept; a backup copy is saved on the Mac mini). The Google Sheet is cleared the next time you post.</span>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button type="button" class="btn danger small" id="s-wipe">Delete all vouchers…</button><span class="hint" id="s-wipe-msg"></span></div></div>
+      </div>
+    </form>
+  </section>
+
+  <!-- DETAIL -->
+  <section id="view-detail" hidden>
+    <button class="btn ghost back" id="btn-back">← All vouchers</button>
+    <div id="detail"></div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="lightbox" id="preview" hidden><div style="color:#fff;font-weight:600;max-width:760px;width:100%">Check the voucher, then send it to the accountant.</div><div id="pv-body" style="max-width:760px;width:100%"></div><div style="display:flex;gap:10px;justify-content:flex-end;max-width:760px;width:100%"><button type="button" class="btn" id="pv-back">Back to edit</button><button type="button" class="btn primary" id="pv-send">Send for approval</button></div></div>
+<div class="lightbox" id="lightbox" hidden><button type="button" class="btn" id="lb-close">Close</button><div id="lb-body"></div></div>
+
+<script>
+// ---------- MFP's books ----------
+const COMPANY = "MING FONG PAPER LTD";
+const DEFAULT_ACCOUNTS = [
+  "Purchase","Bank Charge","Legal and professional fees","Director fee","Rent & Rates",
+  "SCB C/A","SCB USD S/A",
+  "Sale","Rental income","Freight & Transportation","Salaries & MPF","Telephone & Internet","Office Expenses",
+  "Travelling","Entertainment","Exchange diff","Accounts Payable","Accounts Receivable","Tommy A/C","Ferda A/C","Furniture & Equipment","Petty Cash","Other Income","Suspense"
+];
+// What staff choose from. Each choice books to an account; the accountant edits these in Settings.
+const DEFAULT_CONFIG = {
+  departments:["Management","Sales","Purchasing","Shipping & Logistics","Accounts & Admin"],
+  spendTypes:[
+    {label:"Goods for resale (paper stock)", account:"Purchase"},
+    {label:"Freight, courier & delivery", account:"Freight & Transportation"},
+    {label:"Client meals & gifts", account:"Entertainment"},
+    {label:"Office supplies & stationery", account:"Office Expenses"},
+    {label:"Computer & office equipment", account:"Furniture & Equipment"},
+    {label:"Taxi, transport & travel", account:"Travelling"},
+    {label:"Phone & internet", account:"Telephone & Internet"},
+    {label:"Rent, rates & management fee", account:"Rent & Rates"},
+    {label:"Accountant, secretary & legal fees", account:"Legal and professional fees"},
+    {label:"Salary & MPF", account:"Salaries & MPF"},
+    {label:"Director fee", account:"Director fee"},
+    {label:"Bank charges", account:"Bank Charge"},
+    {label:"Other / not sure (accountant will classify)", account:"Suspense"}
+  ],
+  payFrom:[
+    {label:"Company cheque / transfer (HKD)", account:"SCB C/A"},
+    {label:"USD transfer", account:"SCB USD S/A"},
+    {label:"Petty cash", account:"Petty Cash"}
+  ],
+  paidBy:[
+    {label:"Tommy (paid personally)", account:"Tommy A/C"},
+    {label:"Ferda Marketing Ltd", account:"Ferda A/C"}
+  ],
+  receiveTypes:[
+    {label:"Sale to a customer", account:"Sale"},
+    {label:"Office rental income", account:"Rental income"},
+    {label:"Interest or other income", account:"Other Income"},
+    {label:"Other / not sure (accountant will classify)", account:"Suspense"}
+  ],
+  receiveInto:[
+    {label:"SCB HKD account", account:"SCB C/A"},
+    {label:"SCB USD account", account:"SCB USD S/A"},
+    {label:"Petty cash", account:"Petty Cash"}
+  ]
+};
+let config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+const LEGACY_CODES = {"1000":"Petty Cash","1010":"SCB C/A","1020":"SCB USD S/A","1100":"Accounts Receivable","2000":"Accounts Payable","2200":"Director Current Account","4000":"Sale","5000":"Purchase","5100":"Freight & Transportation","6000":"Rent & Rates","6100":"Salaries & MPF","6200":"Bank Charge","6300":"Telephone & Internet","6400":"Travelling","6500":"Entertainment","6600":"Office Expenses","6700":"Legal and professional fees","7000":"Exchange diff"};
+const TYPES = {
+  payment:{label:"Payment Voucher",zh:"付款憑單",prefix:"PV",party:"Pay To"},
+  receipt:{label:"Receipt Voucher",zh:"收款憑單",prefix:"RV",party:"Received from",printParty:"Received by"},
+  journal:{label:"Journal Voucher",zh:"記賬憑單",prefix:"JV",party:"Name for the file (not printed)"},
+  transfer:{label:"Transfer Voucher",zh:"轉賬憑單",prefix:"TR",party:"Name for the file (not printed)"}
+};
+const $ = id => document.getElementById(id);
+const fmt = n => (Number(n)||0).toLocaleString("en-HK",{minimumFractionDigits:2,maximumFractionDigits:2});
+const todayStr = () => { const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const num = s => { const v=parseFloat(String(s??"").replace(/[^0-9.\-]/g,"")); return isFinite(v)?v:NaN; };
+const round2 = n => Math.round((n+Number.EPSILON)*100)/100;
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dmy = iso => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m ? `${m[3]}-${MONTHS[+m[2]-1]}-${m[1]}` : (iso||""); };
+const trimNum = n => String(round2(n)).replace(/\.0+$/,"");
+
+let db=null, assets=null, sample=null, user=null, me=null;
+let vouchers=[], loaded=false, accounts=[...DEFAULT_ACCOUNTS];
+let filterType="all";
+let readCtl=null, reading=false;
+let form=null; // {id, type, docs:[], lines:[]}
+let currentDetail=null, confirmDel=false;
+let role="staff", approvals={}, approvalsLoaded=false, awaitOnly=false;
+
+// ---------- boot ----------
+function use(n){ return (window.claude && window.claude.use) ? window.claude.use(n).catch(()=>null) : Promise.resolve(null); }
+$("f-month").value = todayStr().slice(0,7);
+render();
+const booted = (async ()=>{
+  [db, assets, sample, user] = await Promise.all(["db","assets","sample","user"].map(use));
+  if(!db){ banner("Can't reach the MFP server on the Mac mini. Check that Tailscale is on, then reopen the app.", true); return; }
+  if(user){ try{ me = await user.id(); }catch(e){} }
+  role = await detectRole(); applyRoleUI();
+  if(role==="viewer") banner("You can view vouchers. Ask the accountant for Contributor access to add them.");
+  db.collection("approved").onSnapshot(snap=>{
+    approvals = Object.fromEntries(snap.docs.map(d=>[d.id,{id:d.id, ...d.data()}])); approvalsLoaded=true; render();
+    if(!$("view-detail").hidden && currentDetail) showDetail(currentDetail);
+  }, ()=>{ approvalsLoaded=true; });
+  db.collection("vouchers").onSnapshot(snap=>{
+    vouchers = snap.docs.map(d=>normalize({id:d.id, ...d.data()}));
+    loaded = true; render();
+    if(!$("view-detail").hidden && currentDetail) showDetail(currentDetail);
+  }, e=> banner("Couldn't load vouchers ("+(e&&e.code||"error")+"). Reopen the page to try again.", true));
+  db.doc("settings/ledger").onSnapshot(s=>{ ledger = (s.data && s.data()) || null; renderLedgerBar(); }, ()=>{});
+  db.doc("settings/config").onSnapshot(s=>{
+    const d=s.data && s.data();
+    if(d) for(const k of Object.keys(DEFAULT_CONFIG)) if(Array.isArray(d[k]) && d[k].length) config[k]=d[k];
+    fillDepts();
+    if(form && !$("view-form").hidden) renderLines();
+    if(!$("view-settings").hidden) fillSettings();
+  }, ()=>{});
+  db.doc("settings/accounts").onSnapshot(s=>{
+    const d=s.data && s.data();
+    if(d && Array.isArray(d.list) && d.list.length) accounts=d.list.map(String);
+    if(form && !$("view-form").hidden) renderLines();
+  }, ()=>{});
+})();
+
+// Roles follow the artifact's sharing levels: Editor/Owner = accountant (approves, posts, settings);
+// Contributor = staff (creates and edits vouchers); Viewer = read only. Rules on "approved" and "settings"
+// make the platform refuse those writes from anyone below Editor, whatever the page does.
+async function detectRole(){
+  if(!user) return "staff";
+  if(await user.canEdit().catch(()=>false)) return "accountant";
+  const w = await user.can("data.write").catch(()=>null);
+  return w===false ? "viewer" : "staff";
+}
+function applyRoleUI(){
+  const acc = role==="accountant";
+  $("role-chip").hidden=false; $("role-chip").textContent = acc ? "Accountant" : role==="staff" ? "Staff" : "View only";
+  for(const id of ["tab-settings","btn-post","btn-export","ledgerbar"]) $(id).hidden=!acc;
+  $("tab-new").hidden = role==="viewer";
+}
+const STATUS_LABEL = {draft:"Awaiting approval", changed:"Changed after approval", approved:"Approved", deleted:"Deleted after approval"};
+function statusOf(v){
+  const a=approvals[v.id]; if(!a) return "draft";
+  return (Number(v.updatedAt)||0) > (Number(a.voucherUpdatedAt)||0) ? "changed" : "approved";
+}
+function snapshotOf(v){
+  const keep=["type","no","date","payTo","accountNo","chequeNo","department","currency","rate","lines","total","fxNote","xfer","docs","notes","preparedBy"];
+  const snap={}; for(const k of keep) if(v[k]!==undefined) snap[k]=v[k];
+  return JSON.parse(JSON.stringify({...snap, voucherId:v.id, voucherUpdatedAt:Number(v.updatedAt)||0, approvedBy:me||"", approvedAt:Date.now()}));
+}
+async function nameOf(id){
+  if(!id) return ""; if(id===me) return "you";
+  try{ const ps=await user.profiles([id]); return (ps&&ps[id]&&ps[id].name)||"someone"; }catch(e){ return "someone"; }
+}
+$("tile-await").onclick=()=>{ awaitOnly=!awaitOnly; $("tile-await").setAttribute("aria-pressed",String(awaitOnly)); render(); };
+
+function banner(msg, bad){ const b=$("banner"); b.textContent=msg; b.hidden=false; b.classList.toggle("bad",!!bad); }
+let toastT; function toast(msg){ const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,2800); }
+
+// Older vouchers (one debit + one credit, account codes) are shown in the line format.
+function normalize(v){
+  if(!Array.isArray(v.lines)){
+    const amt=Number(v.hkd)||0, fx=v.currency&&v.currency!=="HKD";
+    v.lines=[
+      {side:"Dr", account:LEGACY_CODES[v.debit]||v.debit||"", description:v.description||"", amount: fx?Number(v.amount)||0:amt, hkd:amt},
+      {side:"Cr", account:LEGACY_CODES[v.credit]||v.credit||"", description:v.ref?("Ref "+v.ref):"", amount: fx?Number(v.amount)||0:amt, hkd:amt}
+    ];
+    v.total = amt;
+  }
+  v.payTo = v.payTo || v.party || "";
+  v.docs = (v.docs || v.photos || []).map(d=> typeof d==="string" ? {id:d, kind:"image"} : d);
+  if(v.total==null) v.total = v.lines.filter(l=>l.side==="Dr").reduce((s,l)=>s+(Number(l.hkd)||0),0);
+  return v;
+}
+
+// ---------- views ----------
+function showView(v){
+  for(const n of ["list","form","detail","settings"]) $("view-"+n).hidden = n!==v;
+  $("tab-settings").setAttribute("aria-pressed", String(v==="settings"));
+  $("tab-list").setAttribute("aria-pressed", String(v==="list"));
+  window.scrollTo(0,0);
+}
+$("tab-list").onclick = ()=>showView("list");
+$("tab-new").onclick = ()=>openForm(null);
+$("btn-back").onclick = ()=>showView("list");
+$("btn-cancel").onclick = ()=>{ readCtl?.abort(); showView(currentDetail&&form&&form.id?"detail":"list"); };
+
+// ---------- list ----------
+$("f-month").oninput = render;
+$("f-q").oninput = render;
+$("f-type").onclick = e=>{ const b=e.target.closest("[data-type]"); if(!b) return; filterType=b.dataset.type;
+  for(const x of $("f-type").children) x.setAttribute("aria-pressed", String(x===b)); render(); };
+function monthVouchers(){ const m=$("f-month").value; return vouchers.filter(v=>!m || (v.date||"").startsWith(m)); }
+function render(){
+  const mv = monthVouchers();
+  const q = $("f-q").value.trim().toLowerCase();
+  const shown = mv.filter(v=>(filterType==="all"||v.type===filterType) && (!awaitOnly || statusOf(v)!=="approved") &&
+    (!q || [v.no,v.payTo,v.chequeNo,v.department,...v.lines.map(l=>l.account+" "+l.description)].join(" ").toLowerCase().includes(q)))
+    .sort((a,b)=>(b.date||"").localeCompare(a.date||"") || (b.no||"").localeCompare(a.no||""));
+  const sum = t => mv.filter(v=>v.type===t).reduce((s,v)=>s+(Number(v.total)||0),0);
+  $("s-pay").textContent = loaded? fmt(sum("payment")) : "–";
+  $("s-rec").textContent = loaded? fmt(sum("receipt")) : "–";
+  $("s-count").textContent = loaded? mv.length : "–";
+  $("s-draft").textContent = loaded? mv.filter(v=>statusOf(v)!=="approved").length : "–";
+  const list=$("list"); list.replaceChildren();
+  for(const v of shown){
+    const b=document.createElement("button"); b.className="row t-"+v.type; b.type="button";
+    b.innerHTML='<span class="stripe"></span><span class="main"><span class="l1"><span class="no"></span><span class="party"></span><span class="pill"></span></span><span class="l2"></span></span><span class="amt"><span class="a"></span><small></small></span>';
+    b.querySelector(".no").textContent=v.no||"No. pending";
+    b.querySelector(".party").textContent=v.payTo||"(no payee)";
+    const stt=statusOf(v), pill=b.querySelector(".pill"); pill.textContent=STATUS_LABEL[stt]; pill.classList.add(stt);
+    const drAcc=v.lines.filter(l=>l.side==="Dr").map(l=>l.account).filter(Boolean).join(", ");
+    b.querySelector(".l2").textContent=[dmy(v.date), v.department, drAcc].filter(Boolean).join(" · ");
+    b.querySelector(".a").textContent=fmt(v.total);
+    b.querySelector(".amt small").textContent = v.currency && v.currency!=="HKD" ? "HKD · from "+v.currency : "HKD";
+    b.onclick=()=>showDetail(v.id);
+    list.append(b);
+  }
+  // approved vouchers whose voucher was deleted are still in the books: show them to the accountant
+  if(role==="accountant" && loaded && approvalsLoaded){
+    const m=$("f-month").value;
+    for(const a of Object.values(approvals)){
+      if(vouchers.some(v=>v.id===a.id) || (m && !(a.date||"").startsWith(m))) continue;
+      const b=document.createElement("button"); b.className="row t-"+a.type; b.type="button";
+      b.innerHTML='<span class="stripe"></span><span class="main"><span class="l1"><span class="no"></span><span class="party"></span><span class="pill deleted"></span></span><span class="l2"></span></span><span class="amt"><span class="a"></span><small>HKD</small></span>';
+      b.querySelector(".no").textContent=a.no||""; b.querySelector(".party").textContent=a.payTo||"";
+      b.querySelector(".pill").textContent=STATUS_LABEL.deleted; b.querySelector(".l2").textContent=dmy(a.date)+" · still in the books";
+      b.querySelector(".a").textContent=fmt(a.total); b.onclick=()=>showDeleted(a.id); list.append(b);
+    }
+  }
+  const empty=$("empty");
+  empty.hidden = loaded && list.children.length>0;
+  empty.querySelector("strong").textContent = !loaded ? "Opening the voucher book…" : (mv.length ? "No vouchers match this filter" : "No vouchers this month yet");
+}
+
+// ---------- form ----------
+function blankLine(side, account=""){ return {side, account, category:"", description:"", amount:"", ai:{}}; }
+function setType(t){
+  form.type=t; const T=TYPES[t];
+  $("form-head").className="slip-head t-"+t;
+  $("form-title").querySelector(".tt").textContent=T.label;
+  $("form-title").querySelector(".zh").textContent=T.zh;
+  $("payto-label").textContent=T.party;
+  $("items-label").textContent = t==="receipt" ? "Received for" : "Paid for";
+  $("bank-label").textContent = t==="receipt" ? "Received into" : t==="journal" ? "Paid on the company's behalf by (代付)" : "Paid from";
+  $("v-payto").placeholder = t==="journal" ? "e.g. Tommy 代付, or Ferda & Wong Chor Kwan" : t==="transfer" ? "Filled in for you" : "";
+  for(const b of $("typepick").children) b.setAttribute("aria-pressed", String(b.dataset.type===t));
+  if(role!=="staff" && !form.id && (!$("v-no").value || /^(PV|RV|JV|TR)\d{7}$/.test($("v-no").value))) $("v-no").value = nextNo(t, $("v-date").value);
+}
+$("typepick").onclick = e=>{ const b=e.target.closest("[data-type]"); if(!b || b.dataset.type===form.type) return;
+  if(b.dataset.type==="transfer" || form.type==="transfer"){
+    setType(b.dataset.type);
+    if(form.type==="transfer"){ form.xfer = form.xfer || newXfer(); form.adv=false; applyRate(); }
+    else { form.lines=[blankLine(mainSide()), blankLine(bankSide(), bankList()[0]?.account||"")]; chooseMode(); }
+    renderLines(); return;
+  }
+  const wasSimple=!form.adv, oldBank=wasSimple ? bankLine() : null;
+  if(wasSimple) form.lines=form.lines.filter(l=>!l.deduct);
+  setType(b.dataset.type);
+  if(wasSimple){ for(const l of form.lines) l.side = l===oldBank ? bankSide() : mainSide();
+    // a journal's other side is the person or company who paid; payments and receipts use the bank
+    if(oldBank && !bankList().some(e=>e.account===oldBank.account)) setChoiceByAccount(bankList(), oldBank, bankList()[0]?.account||"");
+    if(oldBank && oldBank.account!=="SCB C/A" && /^SCB#/.test(oldBank.description)) oldBank.description=""; }
+  chooseMode(); renderLines(); };
+$("v-date").addEventListener("change", ()=>{ if(form && role!=="staff" && !form.id && /^(PV|RV|JV|TR)\d{7}$/.test($("v-no").value)) $("v-no").value = nextNo(form.type, $("v-date").value); });
+
+// Simple entry: payments list what was paid for (debits) and one account it was paid from (the credit, filled automatically).
+// Receipts are the mirror. Journals and unusual vouchers use the full Dr/Cr editor.
+const mainSide = () => form.type==="receipt" ? "Cr" : "Dr";
+const bankSide = () => form.type==="receipt" ? "Dr" : "Cr";
+// Receipts by telegraphic transfer arrive short of the invoice: the bank's charges are a second debit, "Bank Charge".
+function markDeduct(){
+  for(const l of form.lines) delete l.deduct;
+  if(form.type!=="receipt") return;
+  const dr=form.lines.filter(l=>l.side==="Dr");
+  if(dr.length===2){ const c=dr.find(l=>/^bank charges?$/i.test(l.account)); if(c) c.deduct=true; }
+}
+const bankLine = () => form.lines.find(l=>l.side===bankSide() && !l.deduct);
+const dedLine = () => form.type==="receipt" ? form.lines.find(l=>l.deduct) : null;
+const isItem = l => l.side===mainSide() && !l.deduct;
+function simpleFits(){ if(form.type==="transfer") return !!form.xfer; return form.lines.filter(l=>l.side===bankSide() && !l.deduct).length===1; }
+function chooseMode(){ markDeduct(); form.adv = !simpleFits(); }
+const lsGet=k=>{ try{ return localStorage.getItem(k)||""; }catch(e){ return ""; } };
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+function fillDepts(){
+  const sel=$("v-dept"), cur=sel.value;
+  sel.replaceChildren(new Option("Choose…",""));
+  for(const d of config.departments) sel.append(new Option(d,d));
+  if(cur && !config.departments.includes(cur)) sel.append(new Option(cur,cur));
+  sel.value=cur;
+}
+fillDepts();
+$("v-dept").onchange=()=>{ if($("v-dept").value) lsSet("mfp-dept", $("v-dept").value); };
+function openForm(v){
+  readCtl?.abort(); reading=false;
+  form = { id:v?v.id:null, type:v?v.type:"payment",
+    docs:(v?v.docs:[]).map(d=>({...d, url: d.kind==="pdf" || d.store==="db" ? "" : "/_blob/"+d.id})),
+    xfer: v && v.xfer ? {...v.xfer} : null,
+    lines: v ? v.lines.map(l=>({side:l.side, account:l.account||"", category:l.category||"", description:l.description||"", amount: String(l.amount ?? l.hkd ?? ""), ai:{}}))
+             : [blankLine("Dr"), blankLine("Cr", role==="staff" ? "" : "SCB C/A")], adv:false };
+  $("v-date").value = v?.date || todayStr();
+  $("v-no").value = v?.no || "";
+  setType(form.type);
+  // the accountant numbers a voucher staff sent in
+  if(v && !v.no && role==="accountant") $("v-no").value = nextNo(form.type, $("v-date").value);
+  $("v-no").readOnly = role==="staff"; $("v-no").placeholder = role==="staff" ? "Given by the accountant" : "PV2610006";
+  const T2=TYPES[form.type];
+  $("form-no").textContent = v ? (v.no || "No. pending") : "New";
+  $("v-payto").value = v?.payTo||"";
+  $("v-accno").value = v?.accountNo||"";
+  { const d = v ? (v.department||"") : lsGet("mfp-dept"); if(d && ![...$("v-dept").options].some(o=>o.value===d)) $("v-dept").append(new Option(d,d)); $("v-dept").value=d; }
+  $("v-cheque").value = v?.chequeNo||""; lastCheque=$("v-cheque").value;
+  const cur = v?.currency || "HKD";
+  if(![...$("v-cur").options].some(o=>o.value===cur)) $("v-cur").append(new Option(cur));
+  $("v-cur").value = cur;
+  form.storedRate = v && cur!=="HKD" ? Number(v.rate)||null : null; form.storedCur = cur;
+  form.xferKeep = !!(v && v.xfer);
+  applyRate();
+  $("v-notes").value = v?.notes||"";
+  document.querySelectorAll("#form .ai").forEach(f=>f.classList.remove("ai"));
+  $("form-err").textContent="";
+  setStatus("","Add the cheque copy, bank advice, invoice or receipt. It is read straight away.");
+  chooseMode(); $("form").querySelector(".more").open=false;
+  const st = v ? statusOf(v) : "draft";
+  $("form-note").hidden = !(v && st!=="draft");
+  $("form-note").textContent = role==="accountant" ? "This voucher is approved. Saving your changes approves them too, and they reach the books at the next posting."
+    : "This voucher is approved. Your changes wait for the accountant's approval; the books keep the approved version until then.";
+  renderDocs(); renderLines(); updateReadBtn();
+  $("btn-save").textContent=saveLabel(); form.sendOk=false;
+  showView("form");
+  loadRates();
+  for(const d of form.docs) if(d.store==="db" && d.kind==="image") docURL(d).then(u=>{ d.url=u; renderDocs(); }).catch(()=>{});
+}
+
+document.querySelectorAll("#form .grid .inp, #v-cur, #v-rate").forEach(el=>el.addEventListener("input",()=>el.closest(".field")?.classList.remove("ai")));
+$("v-cur").onchange = ()=>{ $("v-cur").closest(".field").classList.remove("ai"); applyRate();
+  if(!form.adv){ const bk=bankLine();
+    if(bk && isFX() && bk.account==="SCB C/A") setChoiceByAccount(bankList(), bk, "SCB USD S/A");
+    if(bk && !isFX() && bk.account==="SCB USD S/A") setChoiceByAccount(bankList(), bk, "SCB C/A"); }
+  renderLines(); };
+$("v-cheque").addEventListener("input",()=>$("v-cheque").closest(".field").classList.remove("ai"));
+$("toggle-adv").onclick=()=>{ if(form.adv){ if(!simpleFits()){ $("adv-hint").textContent="This voucher has more than one "+(form.type==="receipt"?"receiving":"paying")+" account, so it needs full Dr/Cr entry."; return; } form.adv=false; } else form.adv=true; renderLines(); };
+$("add-item").onclick=()=>{ form.lines.splice(form.lines.indexOf(bankLine()),0,blankLine(mainSide())); renderLines(); };
+$("v-ded").oninput=()=>{
+  const v=$("v-ded").value.trim(); let d=dedLine(); $("v-ded").classList.remove("ai");
+  if(num(v)>0){ if(!d){ d=blankLine("Dr","Bank Charge"); d.deduct=true; form.lines.splice(form.lines.indexOf(bankLine())+1,0,d); } d.amount=v; }
+  else if(d) form.lines.splice(form.lines.indexOf(d),1);
+  updateAmounts();
+};
+
+let lastCheque="";
+$("v-cheque").addEventListener("input", ()=>{
+  // Cheques are drawn on SCB C/A; the bank line reads "SCB#<cheque no.>", as on MFP's vouchers.
+  const ch=$("v-cheque").value.trim();
+  for(const l of form.lines){
+    if(l.account==="SCB C/A" && (!l.description || l.description==="SCB#"+lastCheque)) l.description = ch ? "SCB#"+ch : "";
+  }
+  lastCheque=ch; renderLines();
+});
+
+// MFP's FX notes: payments "合計USD3269.5 @7.84"; receipts "USD9660-42.31=USD9617.69@7.84"
+function fxNoteFor(type, lines, cur, r){
+  if(type==="receipt"){
+    const inc=lines.filter(l=>l.side==="Cr").reduce((s,l)=>s+(num(l.amount)||0),0);
+    const ded=lines.filter(l=>l.side==="Dr" && l.deduct).reduce((s,l)=>s+(num(l.amount)||0),0);
+    if(!inc) return "";
+    return `${cur}${trimNum(inc)}` + (ded ? `-${trimNum(ded)}=${cur}${trimNum(inc-ded)}` : "") + `@${r}`;
+  }
+  const dr=lines.filter(l=>l.side==="Dr").reduce((s,l)=>s+(num(l.amount)||0),0);
+  return dr ? `合計${cur}${trimNum(dr)} @${r}` : "";
+}
+// ---------- book exchange rates (set on the ledger's Settings tab only) ----------
+let bookRates=null, ratesAt="", ratesState="none", ratesLoading=null;
+let rateCodes=[];
+// Currencies come from the list above plus every code in the ledger's rate table (Settings tab, from row 12).
+function addCurrencies(){ const sel=$("v-cur"); for(const c of rateCodes) if(c!=="HKD" && ![...sel.options].some(o=>o.value===c)) sel.append(new Option(c)); }
+async function loadRates(){
+  if(ratesLoading) return ratesLoading;
+  ratesLoading=(async()=>{
+    if(role!=="accountant"){
+      if(ledger) rateCodes = ledger.currencies || Object.keys(ledger.rates||{});
+      if(ledger && ledger.rates && Object.keys(ledger.rates).length){ bookRates=ledger.rates; ratesAt=ledger.ratesAt||""; ratesState="set"; } else ratesState="none-staff";
+      return;
+    }
+    if(!ledger || !ledger.sheetId){ ratesState="nolink"; return; }
+    ratesState="loading"; showRateHint();
+    try{
+      const mcp=await use("mcp"); if(!mcp) throw {code:"no_mcp"};
+      const r=await mcp.callTool(SHEETS,"get_values",{spreadsheetId:ledger.sheetId, range:"Settings!A12:B30"},{cache:false});
+      const map={}, codes=[]; for(const row of (r.payload&&r.payload.values)||[]){ const c=String(row[0]||"").trim().toUpperCase(), v=num(row[1]); if(/^[A-Z]{3}$/.test(c)) codes.push(c); if(c && v>0) map[c]=v; }
+      bookRates=map; rateCodes=codes; ratesAt=hktNow(); ratesState="ok";
+      try{ await db.doc("settings/ledger").update({rates:map, currencies:codes, ratesAt}); }catch(x){}
+    }catch(e){
+      if(ledger.rates){ bookRates=ledger.rates; ratesAt=ledger.ratesAt||""; ratesState="stale"; } else ratesState="error";
+    }
+  })();
+  await ratesLoading; ratesLoading=null;
+  addCurrencies();
+  if(form && !$("view-form").hidden){ applyRate(); renderLines(); }
+}
+// New vouchers take the ledger's rate; a saved voucher keeps the rate it was made with.
+function applyRate(){
+  if(!form) return;
+  const cur=$("v-cur").value;
+  if(form.type==="transfer"){ if(!form.xferKeep && form.xfer) form.xfer.book = bookRates && bookRates.USD ? String(bookRates.USD) : ""; return; }
+  if(cur==="HKD"){ $("v-rate").value=""; return; }
+  if(form.storedRate && form.storedCur===cur){ $("v-rate").value=String(form.storedRate); return; }
+  $("v-rate").value = bookRates && bookRates[cur] ? String(bookRates[cur]) : "";
+}
+function rateHintText(cur){
+  const today = bookRates && bookRates[cur];
+  if(form && form.type!=="transfer" && form.storedRate && form.storedCur===cur) return {t:`Rate saved with this voucher${today && today!==form.storedRate ? `. Ledger rate today: ${today}` : ""}.`};
+  if(form && form.type==="transfer" && form.xferKeep) return {t:`Rate saved with this voucher${today && String(today)!==String(form.xfer.book) ? `. Ledger rate today: ${today}` : ""}.`};
+  if(ratesState==="nolink") return {t:"Link the general ledger in Settings to get the book rate.", w:true};
+  if(ratesState==="none-staff") return {t:"No book rate yet. Ask the accountant to open MFP Vouchers so the rate is read from the general ledger.", w:true};
+  if(ratesState==="set" && !today) return {t:`No ${cur} book rate yet. Ask the accountant to add it to the general ledger.`, w:true};
+  if(ratesState==="set") return {t:"Book rate set by the accountant in the general ledger."};
+  if(ratesState==="loading" || ratesState==="none") return {t:"Reading the book rate from the general ledger…"};
+  if(ratesState==="error") return {t:"Couldn't read the book rate from the general ledger. Check the Google Sheets connection, then reopen this voucher.", w:true};
+  if(!today) return {t:`No ${cur} book rate in the general ledger yet. Add it on the ledger's Settings tab, then reopen this voucher.`, w:true};
+  return {t: ratesState==="stale" ? `Book rate last read from the ledger ${ratesAt}; the ledger couldn't be reached just now.` : "Book rate from the general ledger. Change it on the ledger's Settings tab.", w: ratesState==="stale"};
+}
+function showRateHint(){
+  if(!form) return;
+  const tr=form.type==="transfer", cur = tr ? "USD" : $("v-cur").value, el = $(tr ? "t-book-hint" : "rate-hint");
+  if(!tr && cur==="HKD"){ el.textContent=""; return; }
+  const h=rateHintText(cur); el.textContent=h.t; el.classList.toggle("warn", !!h.w);
+}
+
+// ---------- transfers between own accounts ----------
+// MFP books USD at its own rate (e.g. 7.84); the bank converts at its rate, and the difference goes to "Exchange diff".
+const curOf = a => /USD/i.test(a||"") ? "USD" : "HKD";
+function newXfer(){ return {from:"SCB USD S/A", to:"SCB C/A", out:"", inn:"", book: bookRates && bookRates.USD ? String(bookRates.USD) : ""}; }
+const shortAcc = a => (a||"").replace(/\//g,"").trim();
+const fmtRate = x => String(Number(x.toFixed(4)));
+function buildTransfer(){
+  const x=form.xfer, fc=curOf(x.from), tc=curOf(x.to), fx=fc!==tc || fc!=="HKD";
+  const out=num(x.out), inn = fc===tc && !String(x.inn).trim() ? out : num(x.inn), book=num(x.book);
+  const toHK = (amt,c) => c==="HKD" ? amt : round2(amt*book);
+  const fromHKD = isFinite(out) ? toHK(out,fc) : NaN, toHKD = isFinite(inn) ? toHK(inn,tc) : NaN;
+  const diff = round2(fromHKD - toHKD);
+  let desc = `${x.from} to ${x.to}`;
+  if(isFinite(out) && isFinite(inn) && out>0 && inn>0){
+    if(fc===tc) desc += ` ${fc==="HKD"?"$":fc}${trimNum(out)}`;
+    else {
+      const bankRate = fc==="USD" ? inn/out : out/inn;
+      desc += ` ${fc==="USD"?"USD"+trimNum(out):"HKD"+trimNum(out)}@${fmtRate(bankRate)}=${tc==="USD"?"USD"+trimNum(inn):"$"+trimNum(inn)}`;
+      if(isFinite(diff) && diff) desc += ` exchange diff $${trimNum(Math.max(fromHKD,toHKD))}-${trimNum(Math.min(fromHKD,toHKD))}=${trimNum(Math.abs(diff))}`;
+    }
+  }
+  const L=(side,account,description,a)=>({side,account,category:"",description,amount:isFinite(a)?a.toFixed(2):"",ai:{}});
+  form.lines=[L("Dr",x.to,desc,toHKD)];
+  if(isFinite(diff) && diff>0) form.lines.push(L("Dr","Exchange diff","",diff));
+  if(isFinite(diff) && diff<0) form.lines.push(L("Cr","Exchange diff","",-diff));
+  form.lines.push(L("Cr",x.from,"",fromHKD));
+  return {fc, tc, fromHKD, toHKD, diff, needBook: fc==="USD"||tc==="USD"};
+}
+function renderTransfer(){
+  $("v-cur").value="HKD"; $("v-rate").value="";
+  const own=config.receiveInto.map(e=>e.account);
+  for(const id of ["t-from","t-to"]){ const sel=$(id), cur=form.xfer[id==="t-from"?"from":"to"];
+    sel.replaceChildren(...[...new Set([...own, cur].filter(Boolean))].map(a=>new Option(a,a))); sel.value=cur; }
+  $("t-out").value=form.xfer.out; $("t-in").value=form.xfer.inn; $("t-book").value=form.xfer.book;
+  updateTransfer();
+}
+function updateTransfer(){
+  const x=form.xfer; x.from=$("t-from").value; x.to=$("t-to").value; x.out=$("t-out").value; x.inn=$("t-in").value; x.book=$("t-book").value;
+  const r=buildTransfer();
+  $("t-out-label").textContent=`Amount taken out (${r.fc})`; $("t-in-label").textContent=`Amount received (${r.tc})`;
+  $("t-in").placeholder = r.fc===r.tc ? "Same as taken out" : "";
+  $("t-book-wrap").hidden=!r.needBook;
+  showRateHint();
+  const t=r.fromHKD;
+  $("t-note").textContent = form.lines[0].description;
+  $("totals").className="totals simple";
+  $("totals").innerHTML = `<span style="text-align:left">Total</span><b>HKD ${isFinite(t)?fmt(t):"—"}</b><span style="text-align:left;text-transform:none;letter-spacing:0;font-weight:500"></span><span class="bal"></span>`;
+  $("totals").children[2].textContent = isFinite(r.diff) && r.diff ? `Exchange diff HKD ${fmt(Math.abs(r.diff))} (${r.diff>0?"loss, debit":"gain, credit"})` : "";
+  const ok = x.from!==x.to && isFinite(r.fromHKD) && r.fromHKD>0 && isFinite(r.toHKD) && r.toHKD>0;
+  const b=$("totals").children[3]; b.className="bal "+(ok?"ok":"bad");
+  b.textContent = x.from===x.to ? "Choose two different accounts" : r.needBook && !(num(x.book)>0) ? "No book rate yet" : ok ? "Balanced ✓" : "Enter the amounts";
+}
+for(const id of ["t-from","t-to"]) $(id).onchange=()=>updateTransfer();
+for(const id of ["t-out","t-in"]) $(id).oninput=()=>{ $(id).classList.remove("ai"); updateTransfer(); };
+
+// ---------- entry lines ----------
+function isFX(){ return $("v-cur").value!=="HKD"; }
+function rate(){ return isFX() ? num($("v-rate").value) : 1; }
+function lineHKD(l){ const a=num(l.amount), r=rate(); return (isFinite(a)&&isFinite(r)&&r>0) ? round2(a*r) : NaN; }
+// HKD per line; if rounding leaves debits and credits a few cents apart, the largest credit line takes the difference.
+function computeHKD(){
+  if(form.type==="transfer" && !form.adv) return form.lines.map(l=>num(l.amount));
+  const out=form.lines.map(lineHKD);
+  if(!form.adv){
+    const bi=form.lines.indexOf(bankLine()), d=dedLine(), di=d?form.lines.indexOf(d):-1;
+    const items=out.filter((_,i)=>i!==bi && i!==di && String(form.lines[i].amount).trim()!=="");
+    const ded = di>=0 && isFinite(out[di]) ? out[di] : 0;
+    out[bi] = items.length && items.every(x=>isFinite(x)) ? round2(items.reduce((s,x)=>s+x,0)-ded) : NaN;
+    return out;
+  }
+  if(isFX() && out.every(x=>isFinite(x))){
+    const dr=round2(out.filter((_,i)=>form.lines[i].side==="Dr").reduce((s,x)=>s+x,0));
+    const cr=round2(out.filter((_,i)=>form.lines[i].side==="Cr").reduce((s,x)=>s+x,0));
+    const diff=round2(dr-cr);
+    if(diff && Math.abs(diff)<=0.05){
+      let k=-1; out.forEach((x,i)=>{ if(form.lines[i].side==="Cr" && (k<0||x>out[k])) k=i; });
+      if(k>=0) out[k]=round2(out[k]+diff);
+    }
+  }
+  return out;
+}
+function accountOptions(sel, current){
+  sel.replaceChildren(new Option("Choose account…",""));
+  const all=[...accounts]; if(current && !all.includes(current)) all.push(current);
+  for(const a of all) sel.append(new Option(accounts.includes(a)? a : a+"  (new)", a));
+  sel.append(new Option("＋ New account…","__new__"));
+  sel.value=current||"";
+}
+const itemList = () => form.type==="receipt" ? config.receiveTypes : config.spendTypes;
+// Staff never choose the bank account of a payment or receipt, and never number vouchers.
+const accOnlyBank = () => role==="staff" && (form.type==="payment" || form.type==="receipt");
+const bankList = () => form.type==="receipt" ? config.receiveInto : form.type==="journal" ? config.paidBy : config.payFrom;
+function matchChoice(list, l){ return list.find(e=>e.label===l.category) || list.find(e=>e.account===l.account) || null; }
+function setChoiceByAccount(list, l, acc){ l.account=acc; const e=list.find(x=>x.account===acc); l.category = e ? e.label : ""; }
+// A short list of plain choices; the account behind each one is shown underneath for the accountant.
+function choiceSelect(sel, books, list, l, placeholder){
+  sel.replaceChildren(new Option(placeholder,""));
+  for(const e of list) sel.append(new Option(e.label, e.label));
+  const m=matchChoice(list, l); if(m && !l.category) l.category=m.label;
+  if(!m && l.account) sel.append(new Option(l.account+" (account)", "__acc__"));
+  sel.value = m ? m.label : (l.account ? "__acc__" : "");
+  books.textContent = l.account ? "Books to: "+l.account : "";
+  sel.onchange=()=>{ sel.classList.remove("ai"); if(l.ai) l.ai.account=false;
+    const e=list.find(x=>x.label===sel.value); if(e){ l.category=e.label; l.account=e.account; } else if(!sel.value){ l.category=""; l.account=""; }
+    books.textContent = l.account ? "Books to: "+l.account : "";
+    if(l===bankLine() && !form.adv){ if(l.account!=="SCB C/A" && /^SCB#/.test(l.description)) l.description=""; updateAmounts(); }
+  };
+}
+function syncBank(){
+  const bk=bankLine(), d=dedLine();
+  const sum=form.lines.filter(isItem).reduce((s,l)=>s+(num(l.amount)||0),0) - (d ? (num(d.amount)||0) : 0);
+  bk.amount = sum ? round2(sum).toFixed(2) : "";
+  // receipts: MFP writes the description on the bank line; in simple entry it is typed on the item and moved when printed
+  if(form.type==="receipt" && bk.description){ const it=form.lines.find(isItem); if(it && !it.description){ it.description=bk.description; } bk.description=""; }
+  const ch=$("v-cheque").value.trim();
+  if(bk.account==="SCB C/A" && ch && (!bk.description || /^SCB#/.test(bk.description))) bk.description="SCB#"+ch;
+  return bk;
+}
+function renderSimple(){
+  const fx=isFX(), cur=$("v-cur").value;
+  const bk=bankLine();
+  if(!form.lines.some(isItem)) form.lines.unshift(blankLine(mainSide()));
+  const box=$("items"); box.replaceChildren();
+  form.lines.forEach((l,i)=>{
+    if(!isItem(l)) return;
+    const row=document.createElement("div"); row.className="ln simple"; row.dataset.i=i;
+    row.innerHTML=`
+      <div class="accw"><select class="inp" aria-label="What was it for?"></select><div class="books"></div></div>
+      <div class="descw"><textarea class="inp" rows="1" placeholder="${form.type==="receipt"?"Details, e.g. Polypex PO26-273200279 / IN-2608211":"Details, e.g. lunch with ABC Printing"}" aria-label="Details"></textarea></div>
+      <div class="amtcol"><input class="inp num" inputmode="decimal" placeholder="${fx?cur:"HKD"}" aria-label="Amount"><div class="hkd"></div></div>
+      <button type="button" class="rm" aria-label="Remove item">×</button>`;
+    wireLine(row, l, ()=>{ form.lines.splice(i,1); renderLines(); }, true);
+    const sel=row.querySelector("select"); choiceSelect(sel, row.querySelector(".books"), itemList(), l, form.type==="receipt"?"What was it for?":"What was it for?");
+    if(l.ai.account) sel.classList.add("ai");
+    box.append(row);
+  });
+  const sel=$("v-bank"); choiceSelect(sel, $("bank-books"), bankList(), bk, form.type==="receipt"?"Received how?":form.type==="journal"?"Who paid?":"How was it paid?"); sel.classList.toggle("ai", !!(bk.ai&&bk.ai.account));
+  $("bank-sel-label").textContent = form.type==="receipt" ? "Which account?" : form.type==="journal" ? "Who paid?" : "How was it paid?";
+  { const w=$("bkdesc-wrap"), inp=$("v-bkdesc");
+    w.hidden = !(role==="accountant" && (form.type==="payment" || form.type==="journal"));
+    $("bkdesc-label").textContent = form.type==="journal" ? "Paid-by line description (accountant)" : "Bank line description (accountant)";
+    inp.value = bk.description||"";
+    inp.oninput = ()=>{ bk.description = inp.value; inp.classList.remove("ai"); updateAmounts(); }; }
+  if(accOnlyBank()){
+    sel.disabled=true;
+    if(!bk.account){ sel.replaceChildren(new Option("Chosen by the accountant","")); sel.value=""; }
+    $("bank-books").textContent = bk.account ? "Set by the accountant" : "The accountant chooses this when approving.";
+  } else sel.disabled=false;
+  const d=dedLine(); $("ded-wrap").hidden = form.type!=="receipt"; $("v-ded").value = d ? d.amount : ""; $("v-ded").classList.toggle("ai", !!(d && d.ai && d.ai.amount));
+
+  $("add-item").textContent = "+ Add item";
+}
+function wireLine(row, l, onRemove, simple){
+  if(!simple){
+    const sel=row.querySelector("select"), na=row.querySelector(".newacc");
+    accountOptions(sel, l.account); if(l.ai.account) sel.classList.add("ai");
+    sel.onchange=()=>{ sel.classList.remove("ai"); l.ai.account=false; if(sel.value==="__new__"){ na.hidden=false; na.focus(); sel.value=l.account||""; } else { l.account=sel.value; l.category=""; } };
+    na.onchange=()=>{ const n=na.value.trim(); if(n){ l.account=n; l.category=""; renderLines(); } };
+  }
+  const ds=row.querySelector("textarea"); ds.value=l.description; if(l.ai.description) ds.classList.add("ai");
+  const grow=()=>{ ds.style.height="auto"; ds.style.height=(ds.scrollHeight+2)+"px"; };
+  ds.oninput=()=>{ l.description=ds.value; ds.classList.remove("ai"); l.ai.description=false; grow(); };
+  requestAnimationFrame(grow);
+  const am=row.querySelector(".amtcol input"); am.value=l.amount; if(l.ai.amount) am.classList.add("ai");
+  am.oninput=()=>{ l.amount=am.value; am.classList.remove("ai"); l.ai.amount=false; updateAmounts(); };
+  row.querySelector(".rm").onclick=onRemove;
+}
+function renderLines(){
+  if(!form) return;
+  const fx=isFX(), cur=$("v-cur").value;
+  $("rate-wrap").hidden=!fx; if(form.type!=="transfer"){ if(fx && !$("v-rate").value) applyRate(); showRateHint(); }
+  $("simple-wrap").hidden=form.adv; $("adv-wrap").hidden=!form.adv;
+  $("toggle-adv").textContent = form.adv ? "Use simple entry" : "Use full Dr/Cr entry";
+  $("toggle-adv").hidden = role!=="accountant" && !form.adv;
+  const tr = form.type==="transfer" && !form.adv;
+  $("xfer-wrap").hidden=!tr; $("fxrow").hidden=tr;
+  if(tr){ $("simple-wrap").hidden=true; $("adv-wrap").hidden=true; renderTransfer(); return; }
+
+  if(!form.adv){ renderSimple(); updateAmounts(); return; }
+  $("lines-label").textContent = fx ? `Entries · amounts in ${cur}, converted to HKD` : "Entries · amounts in HKD";
+  const box=$("lines"); box.replaceChildren();
+  form.lines.forEach((l,i)=>{
+    const row=document.createElement("div"); row.className="ln"; row.dataset.i=i;
+    row.innerHTML=`
+      <div class="side" role="group" aria-label="Debit or credit"><button type="button" data-s="Dr">Dr</button><button type="button" data-s="Cr">Cr</button></div>
+      <div class="accw"><select class="inp" aria-label="Account"></select><input class="inp newacc" placeholder="New account name" hidden></div>
+      <div class="descw"><textarea class="inp" rows="1" placeholder="Description" aria-label="Description"></textarea></div>
+      <div class="amtcol"><input class="inp num" inputmode="decimal" placeholder="${fx?cur:"HKD"}" aria-label="Amount"><div class="hkd"></div></div>
+      <button type="button" class="rm" aria-label="Remove line">×</button>`;
+    for(const b of row.querySelectorAll(".side button")){ b.setAttribute("aria-pressed", String(b.dataset.s===l.side)); b.onclick=()=>{ l.side=b.dataset.s; renderLines(); }; }
+    wireLine(row, l, ()=>{ form.lines.splice(i,1); if(!form.lines.length) form.lines.push(blankLine("Dr")); renderLines(); });
+    if(accOnlyBank() && l.side===bankSide() && !l.deduct){ row.querySelector(".accw select").disabled=true; row.querySelectorAll(".side button,.rm").forEach(b=>b.disabled=true); }
+    box.append(row);
+  });
+  updateAmounts();
+}
+$("add-dr").onclick=()=>{ form.lines.push(blankLine("Dr")); renderLines(); };
+$("add-cr").onclick=()=>{ form.lines.push(blankLine("Cr")); renderLines(); };
+function updateAmounts(){
+  if(form.type==="transfer" && !form.adv){ updateTransfer(); return; }
+  if(!form.adv) syncBank();
+  const hk=computeHKD(), fx=isFX();
+  document.querySelectorAll("#form .ln[data-i]").forEach(row=>{ const i=+row.dataset.i; row.querySelector(".hkd").textContent = fx ? (isFinite(hk[i]) ? "HKD "+fmt(hk[i]) : "HKD —") : ""; });
+  if(!form.adv){
+    const bk=bankLine(), bi=form.lines.indexOf(bk), d=dedLine(), di=d?form.lines.indexOf(d):-1;
+    const t = round2(form.lines.reduce((s,l,i)=>s+(isItem(l)&&isFinite(hk[i])?hk[i]:0),0)) || (isFinite(hk[bi])?hk[bi]:NaN);
+    $("ded-books").textContent = "Books to: Bank Charge" + (d && fx && isFinite(hk[di]) ? " · HKD "+fmt(hk[di]) : "");
+    $("cheque-wrap").hidden = (form.type==="receipt" || bk.account!=="SCB C/A") && !$("v-cheque").value.trim();
+    if(document.activeElement!==$("v-bkdesc")) $("v-bkdesc").value = bk.description||"";
+    $("totals").className="totals simple";
+    $("totals").innerHTML = `<span style="text-align:left">Total</span><b>HKD ${isFinite(t)?fmt(t):"—"}</b><span style="text-align:left;text-transform:none;letter-spacing:0;font-weight:500"></span><span class="bal ${isFinite(t)&&t>0?"ok":"bad"}"></span>`;
+    const pick = accOnlyBank() ? "(accountant chooses)" : "(choose account)";
+    $("totals").children[2].textContent = form.type==="receipt"
+      ? "Into "+(bk.account||pick)+(d && isFinite(hk[bi]) ? " HKD "+fmt(hk[bi])+" after bank charges HKD "+(isFinite(hk[di])?fmt(hk[di]):"—") : "")
+      : (form.type==="journal"?"Paid by ":"From ")+(bk.account||pick)+(bk.description?" · "+bk.description:"");
+    $("totals").children[3].textContent = fx && !(rate()>0) ? "No book rate yet" : (isFinite(t)&&t>0 ? "Balanced ✓" : "Enter the amounts");
+    $("fxnote").textContent = fx ? fxNoteFor(form.type, form.lines, $("v-cur").value, $("v-rate").value||"?") + (isFinite(t)&&t?` = HKD ${fmt(t)}`:"") : "";
+    return;
+  }
+  $("totals").className="totals";
+  let dr=0, cr=0, ok=true;
+  hk.forEach((x,i)=>{ if(!isFinite(x)){ if(String(form.lines[i].amount).trim()!=="") ok=false; return; } form.lines[i].side==="Dr" ? dr+=x : cr+=x; });
+  dr=round2(dr); cr=round2(cr);
+  const bal = ok && dr>0 && dr===cr;
+  $("totals").innerHTML = `<span>Total (HKD)</span><b>Dr ${fmt(dr)}</b><b>Cr ${fmt(cr)}</b><span></span><span class="bal ${bal?"ok":"bad"}" style="grid-column:2/4">${
+    bal ? "Balanced ✓" : (fx && !(rate()>0) ? "No book rate yet" : (dr===0&&cr===0 ? "Enter the amounts" : "Out by HKD "+fmt(Math.abs(dr-cr))))}</span>`;
+  const drF = form.lines.filter(l=>l.side==="Dr").reduce((s,l)=>s+(num(l.amount)||0),0);
+  $("fxnote").textContent = fx && drF ? `合計${$("v-cur").value}${trimNum(drF)} @${$("v-rate").value||"?"}` + (bal ? ` = HKD ${fmt(dr)}` : "") : "";
+}
+
+// ---------- documents ----------
+$("photo-input").onchange = async e=>{
+  const files=[...e.target.files]; e.target.value="";
+  if(!files.length) return;
+  setStatus("busy","Preparing documents…");
+  for(const f of files){
+    if(f.type==="application/pdf" || /\.pdf$/i.test(f.name)){
+      const d={kind:"pdf", name:f.name, blob:f, url:""};
+      form.docs.push(d);
+      try{ d.pages = await pdfToImages(f, 4); d.url = URL.createObjectURL(d.pages[0]); }catch(err){ d.pageErr=String(err&&err.message||err); }
+    }else{
+      const blob=await shrink(f); form.docs.push({kind:"image", name:f.name, blob, url:URL.createObjectURL(blob)});
+    }
+  }
+  renderDocs(); updateReadBtn();
+  readDocs();
+};
+async function shrink(file, max=1800){
+  try{
+    const bmp=await createImageBitmap(file);
+    const k=Math.min(1, max/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(),"image/jpeg",0.85));
+  }catch(e){ return file; }
+}
+function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error("couldn't load "+src.split("/").pop())); document.head.append(s); }); }
+async function pdfjs(){
+  if(!window.pdfjsLib) await loadScript("/lib/pdf.min.js");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("/lib/pdf.worker.min.js", location.href).href;
+  return pdfjsLib;
+}
+// Render PDF pages to JPEG images (for reading and for the filed PDF).
+async function pdfToImages(blob, maxPages=20, width=1600){
+  const lib=await pdfjs();
+  const pdf=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+  const out=[];
+  for(let p=1; p<=Math.min(pdf.numPages,maxPages); p++){
+    const page=await pdf.getPage(p); const vp0=page.getViewport({scale:1});
+    const vp=page.getViewport({scale:width/vp0.width});
+    const c=document.createElement("canvas"); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+    const ctx=c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx, viewport:vp}).promise;
+    out.push(await new Promise(r=>c.toBlob(r,"image/jpeg",0.85)));
+  }
+  return out;
+}
+// Files kept in the voucher book itself (for viewers who can't use asset storage): split into ~180 KB pieces.
+const CHUNK=180000;
+async function storeFileInDb(d){
+  let blob=d.blob;
+  if(d.kind==="image" && blob.size>900000) blob=await shrink(blob,1400);
+  if(blob.size>4*1024*1024) throw {code:"too_large"};
+  const b64=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=rej; r.readAsDataURL(blob); });
+  const ref=db.collection("files").doc(), n=Math.ceil(b64.length/CHUNK)||1;
+  for(let i=0;i<n;i++) await db.doc(`files/${ref.id}/chunks/${i}`).set({b64:b64.slice(i*CHUNK,(i+1)*CHUNK)});
+  await ref.set({kind:d.kind, name:d.name||"", type:blob.type||(d.kind==="pdf"?"application/pdf":"image/jpeg"), chunks:n, size:blob.size});
+  return ref.id;
+}
+async function readFileFromDb(id){
+  const meta=(await db.doc("files/"+id).get()).data(); if(!meta) throw new Error("file missing");
+  let b64=""; for(let i=0;i<meta.chunks;i++){ const c=(await db.doc(`files/${id}/chunks/${i}`).get()).data(); b64+=(c&&c.b64)||""; }
+  const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  return new Blob([u],{type:meta.type});
+}
+function deleteFiles(docs){
+  for(const d of docs||[]){
+    if(d.store==="db"){ (async()=>{ try{ const m=(await db.doc("files/"+d.id).get()).data(); for(let i=0;i<((m&&m.chunks)||0);i++) await db.doc(`files/${d.id}/chunks/${i}`).delete(); await db.doc("files/"+d.id).delete(); }catch(e){} })(); }
+    else if(assets) assets.delete(d.id).catch(()=>{});
+  }
+}
+const urlCache={};
+async function docURL(d){
+  if(d.store!=="db") return "/_blob/"+d.id;
+  if(!urlCache[d.id]) urlCache[d.id]=URL.createObjectURL(await docBlob(d));
+  return urlCache[d.id];
+}
+async function openLightbox(d){
+  const body=$("lb-body"); body.textContent="Opening…"; $("lightbox").hidden=false;
+  try{
+    const imgs = d.kind==="pdf" ? await pdfToImages(await docBlob(d), 10) : [await docBlob(d)];
+    body.replaceChildren(...imgs.map(b=>{ const i=new Image(); i.src=URL.createObjectURL(b); i.alt=d.name||"Supporting document"; return i; }));
+  }catch(e){ body.textContent="Couldn't open this document."; }
+}
+$("lb-close").onclick=()=>{ $("lightbox").hidden=true; $("lb-body").replaceChildren(); };
+async function docBlob(d){
+  if(d.blob) return d.blob;
+  if(d.store==="db"){ d.blob=await readFileFromDb(d.id); return d.blob; }
+  const r=await fetch("/_blob/"+d.id); if(!r.ok) throw new Error("document "+r.status);
+  d.blob=await r.blob(); return d.blob;
+}
+async function docImages(d, maxPages){
+  if(d.kind==="pdf"){ if(!d.pages || d.pages.length<Math.min(maxPages,4)) d.pages=await pdfToImages(await docBlob(d), maxPages); return d.pages; }
+  return [await docBlob(d)];
+}
+function renderDocs(){
+  const box=$("photos"); [...box.querySelectorAll(".thumb")].forEach(n=>n.remove());
+  form.docs.forEach((d,i)=>{
+    const t=document.createElement("div"); t.className="thumb";
+    if(d.url){ const img=new Image(); img.src=d.url; img.alt=d.name||"Supporting document "+(i+1); t.append(img); } else t.append("PDF");
+    if(d.kind==="pdf"){ const g=document.createElement("span"); g.className="tag"; g.textContent="PDF"; t.append(g); }
+    const x=document.createElement("button"); x.type="button"; x.textContent="×"; x.setAttribute("aria-label","Remove document");
+    x.onclick=()=>{ form.docs.splice(i,1); renderDocs(); updateReadBtn(); };
+    t.append(x); box.insertBefore(t,$("addphoto"));
+  });
+  $("addphoto").hidden = role==="viewer";
+}
+function updateReadBtn(){ const btn=$("btn-read"); btn.hidden = !form.docs.length; btn.disabled = reading; }
+function setStatus(kind, msg){ const st=$("ai-status"); st.className="ai-status "+(kind||""); st.textContent=msg; }
+
+// ---------- reading documents ----------
+// 1) The local AI on the Mac mini looks at the pages directly.
+// 2) If that fails, the phone reads the text (OCR) and the local AI sorts it into the voucher.
+// 3) If the local AI isn't available at all, simple rules pick out date, amount and cheque no.
+$("btn-read").onclick = ()=>readDocs();
+const sampleErr = e => (e && e.code) || "error";
+function voucherPrompt(source){
+  return `You prepare accounting vouchers for MING FONG PAPER LTD, a small Hong Kong paper-trading company.
+${source}
+The user started a ${TYPES[form.type].label}; set "type" to what the documents actually show.
+
+MFP's books:
+- Bank: Shanghai Commercial Bank (SCB). HKD current account "SCB C/A" (a/c 328-82-30888-9, cheques numbered like 107374). USD savings account "SCB USD S/A" (a/c 32828414600).
+- Payments are usually booked to one of these (staff's choice = account): ${config.spendTypes.map(e=>e.label+" = "+e.account).join("; ")}.
+- Paid from (choice = account): ${config.payFrom.map(e=>e.label+" = "+e.account).join("; ")}.
+- Receipts: ${config.receiveTypes.map(e=>e.label+" = "+e.account).join("; ")}; received into: ${config.receiveInto.map(e=>e.label+" = "+e.account).join("; ")}.
+- Full account list (use exactly these names): ${accounts.join("; ")}. If unsure which account an item belongs to, use "Suspense".
+- Every voucher balances: total Dr = total Cr.
+
+How MFP writes payment vouchers (follow this style):
+1. Cheque payment of a bill: Dr <expense account> description "<payee> <what> <period>"; Cr "SCB C/A" description "SCB#<cheque no>".
+   e.g. Pay To "Granhill": Dr Legal and professional fees "Granhill company Secretary fee 2026" 3105.00; Cr SCB C/A "SCB#107355" 3105.00
+   e.g. Pay To "HKSAR": Dr Rent & Rates "HKSAR rate 1/10-31/12" 1584.00; Cr SCB C/A "SCB#107372" 1584.00
+   e.g. Pay To "Wong Chor Kwan": Dr Director fee "Wong Chor Kwan Director fee 10月" 8000.00; Cr SCB C/A "SCB#107374" 8000.00
+2. Bank debit advice for charges: Pay To "SCB": Dr Bank Charge "Bank Charge of Cheque Return #107371" 80.00; Cr SCB C/A "" 80.00
+3. USD telegraphic transfer to a supplier (currency USD, amounts in USD): Pay To "Han Nghiep": Dr Purchase "Han Nghiep-VN01 -2607251 USD3240 bank charge USD29.5" 3240.00; Dr Bank Charge "" 29.50 (commission + cable charges); Cr SCB USD S/A "" 3269.50
+How MFP writes receipt vouchers:
+4. USD telegraphic transfer from a customer (currency USD, amounts in USD): Received from "Polyplex (Thailand )": Dr SCB USD S/A "Polyplex (Thailand ) PO26-273200279/IN-2608211 bal, less bank charge" 9617.69 (amount credited); Dr Bank Charge "" 42.31 (all charges: commission + agents' charges = instructed amount - amount credited); Cr Sale "" 9660.00 (the instructed amount)
+5. Rent received into SCB C/A: Received from "Fervent": Dr SCB C/A "Fervent - Office Rental income May 2026" 11300.00; Cr Rental income "" 11300.00
+How MFP writes journal vouchers (someone else paid on MFP's behalf, 代付 — e.g. FPS from Ferda Marketing Ltd's own bank account, or receipts marked "Tommy 代付" that Tommy paid personally):
+6. Pay To "Ferda & Wong Chor Kwan": Dr Director fee "Ferda代付 Wong Chor Kwan Director fee 8月, 9月 $16000" 16000.00; Cr Ferda A/C "" 16000.00
+7. Pay To "Tommy 代付": Dr Furniture & Equipment "Tommy代付-Apple computer keyboard, 配件 $2325 & food $143 ttl $2468" 2325.00; Dr Entertainment "" 143.00; Cr Tommy A/C "" 2468.00
+A journal has no bank line: the credit is the payer's account (${config.paidBy.map(e=>e.account).join(", ")}). Its date is the payment date on the documents.
+How MFP writes transfer vouchers (money moved between MFP's own accounts, e.g. a bank Exchange Memo and pay-in slip):
+8. USD 10,000 moved from SCB USD S/A to SCB C/A; the bank paid HKD 78,285 at 7.8285: type "transfer", "transfer":{"fromAccount":"SCB USD S/A","toAccount":"SCB C/A","fromAmount":10000,"toAmount":78285}. (The app works out the HKD lines and exchange difference.)
+For a receipt, payTo is who paid MFP. Put the description on the bank (Dr) line.
+Pay To is the short name MFP uses for the payee (company name without "Limited"/"Joint Stock Company", "HKSAR" for the government, a person's name).
+The voucher date is the payment date: the cheque date (Hong Kong cheques are written DD-MM-YYYY), the bank's value date, or the remittance date.
+
+Reply with ONLY a JSON object:
+{"type":"payment|receipt|journal|transfer","transfer":{"fromAccount":"","toAccount":"","fromAmount":0,"toAmount":0} (only for a transfer, amounts in each account's own currency),"date":"YYYY-MM-DD or \\"\\"","payTo":"","accountNo":"payee account no. if the voucher needs it, else \\"\\"","chequeNo":"MFP cheque number or \\"\\"","currency":"${[...$("v-cur").options].map(o=>o.value).join("|")}","lines":[{"side":"Dr|Cr","account":"","description":"","amount":123.45}],"notes":"one short sentence about anything unclear, or \\"\\""}
+Amounts are in the voucher currency (not converted). Use "" or null for anything not shown on the documents; never guess numbers or dates. Give account names, not the staff labels.`;
+}
+async function readDocs(){
+  if(!form || !form.docs.length || reading) return;
+  reading=true; updateReadBtn();
+  readCtl?.abort(); const ctl=readCtl=new AbortController();
+  try{
+    setStatus("busy","Preparing pages…");
+    const imgs=[]; for(const d of form.docs){ imgs.push(...await docImages(d, 4)); }
+    if(ctl.signal.aborted) return;
+    setStatus("busy","Connecting to the local AI…");
+    await booted;
+    let r=null, how="", note="", aiDown=false;
+    if(sample){
+      const lim = await sample.limits().catch(()=>null);
+      if(lim && lim.images){
+        try{
+          setStatus("busy","The local AI on the Mac mini is reading the documents… (usually 20–90 seconds)");
+          r = await sample.json(voucherPrompt("The attached image(s) are the supporting documents for one voucher (cheque copy, bank deposit advice, bank debit advice, remittance confirmation, invoice, debit note, demand note or receipt). Read them together."),
+            {images:imgs.slice(0, lim.images.maxCount||4), signal:ctl.signal});
+          how="Read by the local AI";
+        }catch(e){
+          const c=sampleErr(e);
+          if(c==="cancelled") return;
+          if(!["images_unavailable","image_rejected","capability_removed","invalid_json","upstream_error","offline","error"].includes(c)){
+            if(["not_granted","sampling_disabled","not_declared","capability_disabled"].includes(c)) sample=null; else throw e;
+          }
+          if(c==="upstream_error"||c==="offline") aiDown=true;
+          note = "The local AI couldn't read the images ("+(e&&e.message||c)+"), so the phone read the text instead. ";
+        }
+      }
+    }
+    if(!r){
+      const text = await ocrBlobs(imgs, ctl);
+      if(ctl.signal.aborted) return;
+      if(!text.trim()) throw {code:"no_text"};
+      if(sample && !aiDown){
+        try{
+          setStatus("busy","The local AI is sorting the text into the voucher…");
+          r = await sample.json(voucherPrompt("Below is OCR text from the supporting documents for one voucher. OCR may contain small errors.\n---\n"+text.slice(0,12000)+"\n---"), {signal:ctl.signal});
+          how="Read on this phone, sorted by the local AI";
+        }catch(e){
+          const c=sampleErr(e);
+          if(c==="cancelled") return;
+          if(["session_expired"].includes(c)) throw e;
+          note += "The local AI wasn't available ("+(e&&e.message||c)+"). ";
+        }
+      }
+      if(!r){ r = parseText(text); how="Read on this phone with basic rules (local AI not used)"; }
+    }
+    if(ctl.signal.aborted) return;
+    const {found, blank} = applyRead(r||{});
+    setStatus(found.length ? "ok" : "warn",
+      note + `${how}. Filled: ${found.length?found.join(", "):"nothing"}` + (blank.length ? `. Left blank: ${blank.join(", ")}.` : ".")
+      + (r&&r.notes ? " Note: "+r.notes : "") + (found.length ? " Check the highlighted fields, then save." : " Try a sharper, flatter photo or enter the details by hand."));
+  }catch(e){
+    if(ctl.signal.aborted) return;
+    const c=sampleErr(e);
+    setStatus("bad",
+        c==="offline" ? "The phone lost its connection to the Mac mini while waiting. Tap Read again."
+      : c==="upstream_error" ? (e.message||"The local AI didn't answer")+" Tap Read again, or enter the details by hand."
+      : c==="session_expired" ? "You were signed out. Sign in with your PIN, then tap Read again."
+      : c==="no_text" ? "No text could be found. Retake the photo flat and in good light, or enter the details by hand."
+      : c==="ocr_failed" ? "This phone couldn't read the document ("+(e.detail||"OCR error")+"). Enter the details by hand."
+      : "Couldn't read the document ("+(e&&e.message||c)+"). Tap Read again, or enter the details by hand.");
+  }finally{ if(readCtl===ctl){ reading=false; updateReadBtn(); } }
+}
+// Fill from what the documents show; anything not found is left blank.
+function applyRead(r){
+  const cur0=()=>String(r.currency||"HKD").toUpperCase();
+  // switch a new voucher to the type the documents show (e.g. a "Tommy 代付" receipt is a journal)
+  if(!form.id && TYPES[r.type] && r.type!==form.type){ setType(r.type); }
+  const str = v => (v===undefined||v===null) ? "" : String(v).trim();
+  const found=[], blank=[];
+  const put=(id,val,label)=>{ const el=$(id); el.value=val; el.closest(".field")?.classList.toggle("ai", !!val); (val?found:blank).push(label); };
+  put("v-date", /^\d{4}-\d{2}-\d{2}$/.test(str(r.date)) ? str(r.date) : "", "date");
+  if(!form.id && role!=="staff") $("v-no").value = nextNo(form.type, $("v-date").value);
+  if(form.type==="transfer"){
+    const t=r.transfer||{}; form.xfer = form.xfer || newXfer(); form.adv=false;
+    const own=a=>{ const v=str(a); return config.receiveInto.find(e=>e.account.toLowerCase()===v.toLowerCase())?.account || v; };
+    if(str(t.fromAccount)) form.xfer.from=own(t.fromAccount);
+    if(str(t.toAccount)) form.xfer.to=own(t.toAccount);
+    form.xfer.out = num(t.fromAmount)>0 ? String(num(t.fromAmount)) : "";
+    form.xfer.inn = num(t.toAmount)>0 ? String(num(t.toAmount)) : "";
+    (str(t.fromAccount)&&str(t.toAccount) ? found : blank).push("accounts");
+    (form.xfer.out&&form.xfer.inn ? found : blank).push("amounts");
+    renderLines();
+    for(const id of ["t-out","t-in"]) $(id).classList.toggle("ai", !!$(id).value);
+    applyRate();
+    if(curOf(form.xfer.from)!==curOf(form.xfer.to) && !form.xfer.book) blank.push("USD book rate (add it on the ledger's Settings tab)");
+    return {found, blank};
+  }
+  put("v-payto", str(r.payTo), TYPES[form.type].party.toLowerCase());
+  const acc=str(r.accountNo); $("v-accno").value=acc; $("v-accno").closest(".field").classList.toggle("ai",!!acc); if(acc) found.push("account no.");
+  { const ch=str(r.chequeNo).replace(/^#/,""); $("v-cheque").value=ch; $("v-cheque").closest(".field").classList.toggle("ai",!!ch);
+    if(ch) found.push("cheque no."); else if(form.type==="payment" && cur0()==="HKD") blank.push("cheque no."); lastCheque=ch; }
+  const cur=str(r.currency).toUpperCase().replace("CNY","RMB") || "HKD";
+  if(![...$("v-cur").options].some(o=>o.value===cur)) $("v-cur").append(new Option(cur));
+  $("v-cur").value=cur; $("v-cur").closest(".field").classList.toggle("ai", cur!=="HKD");
+  applyRate();
+  if(cur!=="HKD" && !$("v-rate").value) blank.push(cur+" book rate (add it on the ledger's Settings tab)");
+  const lines=(Array.isArray(r.lines)?r.lines:[]).map(l=>{
+    const n=num(l.amount); const a = isFinite(n) ? n.toFixed(2) : "";
+    const acc0=str(l.account); const accName = accounts.find(x=>x.toLowerCase()===acc0.toLowerCase()) || acc0;
+    return {side: /^c/i.test(str(l.side))?"Cr":"Dr", account:accName, description:str(l.description), amount:a, ai:{account:!!accName, description:!!str(l.description), amount:!!a}};
+  }).filter(l=>l.account||l.amount||l.description);
+  if(lines.length){
+    form.lines=lines; found.push(lines.length+" entry line"+(lines.length>1?"s":""));
+    if(lines.some(l=>!l.amount)) blank.push("some amounts");
+    if(lines.some(l=>!l.account)) blank.push("some accounts");
+  } else { form.lines=[blankLine(mainSide()), blankLine(bankSide(), form.type==="journal"?"":(cur==="HKD"?"SCB C/A":"SCB USD S/A"))]; blank.push("entries"); }
+  // simple entry needs exactly one paying account; add it if the AI gave none
+  if(form.type!=="journal" && !form.lines.some(l=>l.side===bankSide())) form.lines.push(blankLine(bankSide(), cur==="HKD"?"SCB C/A":"SCB USD S/A"));
+  if(accOnlyBank()){ form.adv=false; const bk0=form.lines.find(l=>l.side===bankSide() && !l.deduct); if(bk0){ bk0.account=""; bk0.category=""; bk0.description=""; } }
+  // payments: the Paid from line only carries SCB#<cheque no.>; anything else there is the accountant's to write
+  if(form.type==="payment" || form.type==="journal") for(const l of form.lines) if(l.side==="Cr" && !l.deduct && !/^SCB#/i.test(l.description||"")){ l.description=""; if(l.ai) l.ai.description=false; }
+  chooseMode();
+  if(!form.adv && form.type==="receipt"){ const bk=bankLine(), it=form.lines.find(isItem); if(bk.description && it && !it.description){ it.description=bk.description; it.ai.description=true; } bk.description=""; }
+  if(form.adv) $("form").querySelector(".more").open=true;
+  renderLines();
+  return {found, blank};
+}
+
+// On-phone text reading (Tesseract), loaded only when needed. Files are published with this page.
+let ocrWorker=null;
+async function ocrBlobs(blobs, ctl){
+  try{
+    if(!window.Tesseract){
+      setStatus("busy","Loading the text reader (first time only, about 12 MB)…");
+      await loadScript("/lib/tesseract.min.js");
+    }
+    if(!ocrWorker){
+      const base=new URL("/ocr/", location.href).href;
+      setStatus("busy","Loading the text reader (first time only, about 12 MB)…");
+      const langs = await Promise.all(["eng","chi_tra"].map(async code=>{
+        const resp = await fetch(base+code+".traineddata.gz.b64.txt");
+        if(!resp.ok) throw new Error("language file "+resp.status);
+        const bin = atob((await resp.text()).trim()); const data = new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++) data[i]=bin.charCodeAt(i);
+        return {code, data};
+      }));
+      ocrWorker = await Tesseract.createWorker(langs, 1, {
+        workerPath: base+"worker.min.js", corePath: base, workerBlobURL:false, cacheMethod:"none",
+        logger: m=>{ if(m.status==="recognizing text") setStatus("busy","Reading text on this phone… "+Math.round((m.progress||0)*100)+"%");
+                     else if(/loading|initializ/.test(m.status||"")) setStatus("busy","Loading the text reader… ("+m.status+")"); }
+      });
+    }
+    let out="";
+    for(const b of blobs){ if(ctl.signal.aborted) break; const {data}=await ocrWorker.recognize(b); out+=(data&&data.text||"")+"\n"; }
+    return out;
+  }catch(e){ ocrWorker=null; throw {code:"ocr_failed", detail:String(e&&e.message||e).slice(0,80)}; }
+}
+// Basic rules for when the local AI isn't available.
+function parseText(text){
+  const t=text.replace(/[，]/g,",").replace(/[：]/g,":");
+  const lines=t.split(/\n/).map(l=>l.trim()).filter(Boolean);
+  const r={}; let m;
+  if((m=t.match(/(20\d{2})[-\/.年]\s*(\d{1,2})[-\/.月]\s*(\d{1,2})/))) r.date=`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+  else if((m=t.match(/\b(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(20\d{2})\b/)) && +m[2]<=12) r.date=`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  r.currency = /US\$|USD/i.test(t)?"USD": /RMB|CNY|人民幣/i.test(t)?"RMB": "HKD";
+  const nums = l => [...l.matchAll(/(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\b/g)].map(x=>parseFloat(x[1].replace(/,/g,"")+"."+x[2]));
+  const totalLines=lines.filter(l=>/total|amount|grand|總計|合計|總額|應繳|金額/i.test(l) && !/sub\s*-?total|小計/i.test(l));
+  let cands=totalLines.flatMap(nums); if(!cands.length) cands=lines.flatMap(nums);
+  const amount = cands.length ? Math.max(...cands) : null;
+  if((m=t.match(/\b(10\d{4})\b/))) r.chequeNo=m[1];
+  r.lines=[{side:"Dr", account:"", description:"", amount},{side:"Cr", account: r.currency==="USD"?"SCB USD S/A":"SCB C/A", description: r.chequeNo?"SCB#"+r.chequeNo:"", amount}];
+  const pay=t.match(/(?:\bpay\b|付)\s*:?\s*([A-Za-z][A-Za-z .&'-]{2,60})/i); if(pay) r.payTo=pay[1].trim();
+  return r;
+}
+
+// ---------- saving ----------
+function nextNo(type, date){
+  const d=(date||todayStr()); const p=TYPES[type].prefix+d.slice(2,4)+d.slice(5,7); let max=0;
+  for(const v of vouchers) if(v.no && v.no.startsWith(p) && v.no.length===p.length+3){ const n=parseInt(v.no.slice(p.length),10); if(n>max) max=n; }
+  return p+String(max+1).padStart(3,"0");
+}
+$("form").onsubmit = async e=>{
+  e.preventDefault();
+  const err=$("form-err"); err.textContent="";
+  if(!db){ err.textContent="Sign in with your PIN to save vouchers."; return; }
+  const xr = form.type==="transfer" && !form.adv ? (updateTransfer(), buildTransfer()) : null;
+  if(!form.adv && !xr) syncBank();
+  const hk=computeHKD(), fx=isFX();
+  const lines=form.lines.map((l,i)=>({side:l.side, account:l.account.trim(), category:l.category||"", description:l.description.trim(), amount:round2(num(l.amount)), hkd:hk[i], ...(l.deduct?{deduct:true}:{})}))
+    .filter(l=>l.account||isFinite(l.amount)||l.description);
+  const data = {
+    type:form.type, date:$("v-date").value, no:$("v-no").value.trim().toUpperCase(), payTo:$("v-payto").value.trim(),
+    accountNo:$("v-accno").value.trim(), chequeNo:$("v-cheque").value.trim(), department:$("v-dept").value,
+    currency:$("v-cur").value, rate: fx ? num($("v-rate").value) : 1,
+    lines, notes:$("v-notes").value.trim(), updatedAt:Date.now()
+  };
+  if(!data.date) return err.textContent="Enter the date.";
+  if(!data.no && role!=="staff") return err.textContent="Enter the voucher number.";
+  if(data.no && vouchers.some(v=>v.no===data.no && v.id!==form.id)) return err.textContent=`${data.no} is already used. Change the voucher number.`;
+  if(xr){
+    const x=form.xfer;
+    if(x.from===x.to) return err.textContent="Choose two different accounts.";
+    if(!(num(x.out)>0)) return err.textContent="Enter the amount taken out.";
+    if(xr.fc!==xr.tc && !(num(x.inn)>0)) return err.textContent="Enter the amount received.";
+    if(xr.needBook && !(num(x.book)>0)) return err.textContent=rateHintText("USD").t;
+    data.xfer={...x}; if(!data.payTo) data.payTo=`${shortAcc(x.from)} to ${shortAcc(x.to)}`;
+  }
+  if(!data.payTo && !["journal","transfer"].includes(form.type)) return err.textContent=`Enter who it's ${form.type==="receipt"?"received from":"paid to"}.`;
+  if(fx && !(data.rate>0)) return err.textContent=rateHintText(data.currency).t;
+  if(lines.length<2 || !lines.some(l=>l.side==="Dr") || !lines.some(l=>l.side==="Cr")) return err.textContent="A voucher needs at least one debit and one credit line.";
+  const bankOpen = l => accOnlyBank() && l.side===bankSide() && !l.deduct;
+  if(lines.some(l=>!l.account && !bankOpen(l))) return err.textContent = form.adv ? "Choose an account on every line." : (lines.some(l=>l.side===bankSide() && !l.deduct && !l.account) ? (form.type==="receipt"?"Choose where it was received into.":form.type==="journal"?"Choose who paid on the company's behalf.":"Choose how it was paid.") : "Choose what each item was for.");
+  if(!form.adv && form.type==="receipt" && dedLine() && !(num(bankLine().amount)>0)) return err.textContent="Bank charges can't be more than the amount received.";
+  if(lines.some(l=>!(l.amount>0))) return err.textContent= form.adv ? "Enter an amount above zero on every line." : "Enter the amount for each item.";
+  const dr=round2(lines.filter(l=>l.side==="Dr").reduce((s,l)=>s+l.hkd,0)), cr=round2(lines.filter(l=>l.side==="Cr").reduce((s,l)=>s+l.hkd,0));
+  if(dr!==cr) return err.textContent=`Debits (${fmt(dr)}) and credits (${fmt(cr)}) must be equal.`;
+  data.total=dr;
+  data.fxNote = fx ? fxNoteFor(data.type, lines, data.currency, data.rate) : "";
+  if(data.type==="journal" && !form.adv){
+    const payer=(bankLine().account||"").replace(/\s*A\/C$/i,"").trim(), first=lines.find(l=>l.side==="Dr");
+    if(payer && first && !/代付/.test(first.description)) first.description = `${payer}代付 ${first.description}`.trim();
+    if(!data.payTo) data.payTo = payer+" 代付";
+  }
+  if(role==="staff" && !form.sendOk){ showPreview(data); return; }
+  form.sendOk=false;
+  const btn=$("btn-save"); btn.disabled=true; btn.textContent= role==="staff" ? "Sending…" : "Saving…";
+  try{
+    const docs=[];
+    for(const d of form.docs){
+      if(d.id){ docs.push({id:d.id, kind:d.kind, name:d.name||""}); continue; }
+      if(assets){
+        const up=await assets.upload(d.blob, d.blob.type ? undefined : {type: d.kind==="pdf"?"application/pdf":"image/jpeg"});
+        d.id=up.id; docs.push({id:up.id, kind:d.kind, name:d.name||""});
+      } else {
+        d.id=await storeFileInDb(d); d.store="db"; docs.push({id:d.id, kind:d.kind, name:d.name||"", store:"db"});
+      }
+    }
+    data.docs=docs; data.photos=docs.map(d=>d.id);
+    const newAcc=[...new Set(lines.map(l=>l.account))].filter(a=>!accounts.includes(a));
+    if(data.department) lsSet("mfp-dept", data.department);
+    if(newAcc.length){ try{ await db.doc("settings/accounts").set({list:[...accounts, ...newAcc]}); }catch(x){} }
+    let id=form.id;
+    if(id){ await db.doc("vouchers/"+id).update(data);
+      // the accountant's own edit of an approved voucher is approved as saved
+      if(role==="accountant" && approvals[id]){ const v=normalize({...vouchers.find(x=>x.id===id), ...data, id}); await db.doc("approved/"+id).set(snapshotOf(v)).catch(()=>{}); }
+    }
+    else{
+      const ref=db.collection("vouchers").doc(); id=ref.id;
+      Object.assign(data,{preparedBy:me||"", createdAt:Date.now()});
+      await ref.set(data);
+    }
+    toast("Saved "+data.no);
+    if(role==="staff"){ toast("Sent for approval"); currentDetail=null; showView("list"); return; }
+    currentDetail=id; showDetailWhenReady(id);
+  }catch(x){
+    const c=x&&x.code;
+    err.textContent = c==="no_assets" ? "This account can't upload documents here. Remove the new documents to save without them."
+      : c==="too_large" ? "A document is too large. Remove it and add a smaller one."
+      : ["permission_denied","not_granted"].includes(c) ? "You have view-only access to this voucher book."
+      : "Couldn't save ("+(c||"error")+"). Check your connection and try again.";
+  }finally{ btn.disabled=false; btn.textContent=saveLabel(); }
+};
+function showDetailWhenReady(id, tries=0){
+  if(vouchers.some(v=>v.id===id) || tries>20) return showDetail(id);
+  setTimeout(()=>showDetailWhenReady(id,tries+1),150);
+}
+
+const saveLabel = () => role==="staff" ? "Preview & send" : "Save voucher";
+function showPreview(data){
+  const v=normalize(JSON.parse(JSON.stringify({...data, id:form.id||"preview"})));
+  const img=new Image(); img.alt="Voucher preview"; img.style.cssText="width:100%;height:auto;background:#fff;border-radius:4px";
+  img.src=drawVoucher(v).toDataURL("image/jpeg",0.9);
+  $("pv-body").replaceChildren(img); $("preview").hidden=false; $("preview").scrollTop=0;
+}
+$("pv-back").onclick=()=>{ $("preview").hidden=true; };
+$("pv-send").onclick=()=>{ $("preview").hidden=true; form.sendOk=true; $("form").requestSubmit(); };
+
+// ---------- the filed voucher (MFP standard layout, A4) ----------
+const PW=1240, PH=1754, S=PW/595; // canvas pixels per PDF point
+function wrapText(ctx, text, maxW){
+  const out=[];
+  for(const para of String(text||"").split(/\n/)){
+    const tokens=para.match(/[　-鿿＀-￯]|[^\s　-鿿＀-￯]+\s*|\s+/g)||[""];
+    let line="";
+    for(const tk of tokens){ const test=line+tk; if(ctx.measureText(test.trimEnd()).width>maxW && line.trim()){ out.push(line.trimEnd()); line=tk.trimStart(); } else line=test; }
+    out.push(line.trimEnd());
+  }
+  return out;
+}
+function drawVoucher(v){
+  const c=document.createElement("canvas"); c.width=PW; c.height=PH; const x=c.getContext("2d");
+  x.fillStyle="#fff"; x.fillRect(0,0,PW,PH); x.fillStyle="#000"; x.strokeStyle="#000";
+  const F=pt=>`bold ${pt*S}px Arial, Helvetica, "PingFang HK", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif`;
+  const P=n=>n*S;
+  x.textAlign="center"; x.font=F(15); x.fillText(COMPANY, P(298), P(90));
+  const title=(TYPES[v.type]||TYPES.payment).label; x.fillText(title, P(298), P(147));
+  if(v.type==="payment"){ const tw=x.measureText(title).width; x.lineWidth=P(1.1); x.beginPath(); x.moveTo(P(298)-tw/2, P(150)); x.lineTo(P(298)+tw/2, P(150)); x.stroke(); }
+  x.textAlign="left"; x.font=F(8);
+  const party=(TYPES[v.type]||TYPES.payment).printParty || (TYPES[v.type]||TYPES.payment).party;
+  const head = (v.type==="journal"||v.type==="transfer") ? [["Date  :", dmy(v.date)],["Voucher No.", v.no]] : [["Date  :", dmy(v.date)],["Voucher No.", v.no],[party+" :", v.payTo],["Account No.", v.accountNo||""]];
+  head.forEach(([k,val],i)=>{
+    const y=P(188+i*23); x.fillText(k, P(48), y); x.fillText(val||"", P(147), y); });
+  const X=[48,147,340,412,486].map(P), top=P(v.type==="journal"||v.type==="transfer"?246:292), headH=P(24);
+  x.lineWidth=P(0.8);
+  const all=v.lines||[], rows=[];
+  x.font=F(7.5);
+  const rank=l=> l.side==="Dr" ? (l.deduct?1:0) : 2;
+  const lines=all.map((l,k)=>({...l,k})).sort((a,b)=>rank(a)-rank(b)||a.k-b.k);
+  const desc=lines.map(l=>l.description||"");
+  if(v.type==="receipt" && lines.length && !desc[0]){ const k=desc.findIndex(Boolean); if(k>0){ desc[0]=desc[k]; desc[k]=""; } }
+  lines.forEach((l,i)=>{
+    let d=desc[i]; if(i===0 && v.fxNote && !/@\s*\d/.test(d)) d=(d?d+" ":"")+v.fxNote;
+    const w=wrapText(x, d, X[2]-X[1]-P(6)), aw=wrapText(x, l.account||"", X[1]-X[0]-P(8));
+    rows.push({l, w, aw, h: Math.max(P(64), P(10)*Math.max(w.length,aw.length)+P(24))});
+  });
+  rows.push({blank:true,h:P(31)},{blank:true,h:P(31)});
+  const tableH=headH+rows.reduce((s,r)=>s+r.h,0);
+  x.strokeRect(X[0],top,X[4]-X[0],tableH);
+  let y=top; x.font=F(8); x.textAlign="center";
+  ["Account","Description","Debit (HKD)","Credit (HKD)"].forEach((h,i)=>x.fillText(h,(X[i]+X[i+1])/2, y+headH/2+P(3)));
+  y+=headH; x.beginPath(); x.moveTo(X[0],y); x.lineTo(X[4],y); x.stroke();
+  for(const r of rows){
+    if(!r.blank){
+      const mid=y+r.h/2; x.font=F(7.5);
+      x.textAlign="center"; r.aw.forEach((t,k)=>x.fillText(t,(X[0]+X[1])/2, mid+P(3)+(k-(r.aw.length-1)/2)*P(10)));
+      x.textAlign="left"; r.w.forEach((t,k)=>x.fillText(t, X[1]+P(3), mid+P(3)+(k-(r.w.length-1)/2)*P(10)));
+      x.textAlign="right"; x.fillText(fmt(r.l.hkd), (r.l.side==="Dr"?X[3]:X[4])-P(2), mid+P(3));
+    }
+    y+=r.h; x.beginPath(); x.moveTo(X[0],y); x.lineTo(X[4],y); x.stroke();
+  }
+  for(let i=1;i<4;i++){ x.beginPath(); x.moveTo(X[i],top); x.lineTo(X[i],top+tableH); x.stroke(); }
+  const th=P(31); x.strokeRect(X[2],y,X[3]-X[2],th); x.strokeRect(X[3],y,X[4]-X[3],th);
+  const dr=lines.filter(l=>l.side==="Dr").reduce((s,l)=>s+(Number(l.hkd)||0),0), cr=lines.filter(l=>l.side==="Cr").reduce((s,l)=>s+(Number(l.hkd)||0),0);
+  x.font=F(8); x.textAlign="right"; x.fillText("Total :", X[2]-P(3), y+P(16));
+  x.fillText(fmt(dr), X[3]-P(2), y+P(16)); x.fillText(fmt(cr), X[4]-P(2), y+P(16));
+  return c;
+}
+const pdfName = v => (`${(v.date||"").replace(/-/g,"")} - ${v.no} ${v.payTo}`.replace(/[\\/:*?"<>|]+/g," ").replace(/\s+\)/g,")").replace(/\s+/g," ").trim())+".pdf";
+async function buildPDF(v, onStep){
+  if(!window.jspdf) await loadScript("/lib/jspdf.umd.min.js");
+  const doc=new jspdf.jsPDF({unit:"pt", format:"a4", compress:true});
+  doc.addImage(drawVoucher(v).toDataURL("image/jpeg",0.92),"JPEG",0,0,595.28,841.89);
+  for(const d of v.docs||[]){
+    onStep&&onStep("Adding "+(d.kind==="pdf"?"PDF":"photo")+"…");
+    const src = d.kind==="pdf" ? await pdfToImages(await docBlob(d), 30) : [await docBlob(d)];
+    for(const b of src){
+      const bmp=await createImageBitmap(b);
+      const c=document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height; const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); cx.drawImage(bmp,0,0);
+      const k=Math.min(595.28/bmp.width, 841.89/bmp.height), w=bmp.width*k, h=bmp.height*k;
+      doc.addPage("a4","p"); doc.addImage(c.toDataURL("image/jpeg",0.85),"JPEG",(595.28-w)/2,(841.89-h)/2,w,h);
+    }
+  }
+  return doc.output("blob");
+}
+
+// ---------- detail ----------
+function showDetail(id){
+  const v=vouchers.find(x=>x.id===id); currentDetail=id;
+  if(!v){ if(loaded) showView("list"); return; }
+  const box=$("detail");
+  box.innerHTML=`
+    <div class="slip t-${v.type}" style="margin-top:12px">
+      <div class="slip-head t-${v.type}"><h2><span class="tt"></span><span class="zh"></span></h2><span class="no"></span></div>
+      <div class="slip-body">
+        <div class="meta"><span class="pill"></span><span class="who"></span></div>
+        <div class="paper"><img alt="Voucher as filed"></div>
+        <div><div class="sect">Supporting documents</div><div class="docs"></div></div>
+        <div class="err" id="d-err" role="alert"></div>
+        <div class="actions">
+          <button class="btn danger" data-a="del">Delete</button>
+          <button class="btn" data-a="edit">Edit</button>
+          <button class="btn" data-a="approve"></button>
+          <button class="btn primary" data-a="pdf">Download PDF</button>
+        </div>
+      </div>
+    </div>`;
+  const T=TYPES[v.type]||TYPES.payment;
+  box.querySelector(".tt").textContent=T.label; box.querySelector(".zh").textContent=T.zh; box.querySelector(".no").textContent=v.no||"No. pending";
+  const stt=statusOf(v), ap=approvals[v.id];
+  const pill=box.querySelector(".pill"); pill.textContent=STATUS_LABEL[stt]; pill.classList.add(stt);
+  (async()=>{
+    const parts=[];
+    if(v.preparedBy) parts.push("Prepared by "+await nameOf(v.preparedBy));
+    if(ap) parts.push("approved by "+await nameOf(ap.approvedBy)+(ap.approvedAt?" on "+dmy(new Date(ap.approvedAt+8*3600e3).toISOString().slice(0,10)):""));
+    if(stt==="changed") parts.push("changed since then: the books keep the approved version until it is approved again");
+    if(v.notes) parts.push("Note: "+v.notes);
+    const w=box.querySelector(".who"); if(w) w.textContent=parts.join(" · ");
+  })();
+  box.querySelector(".paper img").src = drawVoucher(v).toDataURL("image/jpeg",0.9);
+  const dl=box.querySelector(".docs");
+  for(const d of v.docs){
+    const a=document.createElement("a"); a.title=d.name||"Supporting document";
+    if(d.store==="db"){ a.href="#"; a.onclick=ev=>{ ev.preventDefault(); openLightbox(d); }; }
+    else { a.href="/_blob/"+d.id; a.target="_blank"; a.rel="noopener"; }
+    if(d.kind==="pdf") a.textContent="PDF";
+    else { const img=new Image(); img.alt="Supporting document"; a.append(img); docURL(d).then(u=>img.src=u).catch(()=>{}); }
+    dl.append(a);
+  }
+  if(!v.docs.length){ dl.textContent="No supporting document attached."; dl.style.color="var(--muted)"; dl.style.fontSize=".88rem"; }
+  const apb=box.querySelector('[data-a="approve"]'), delb=box.querySelector('[data-a="del"]'), edb=box.querySelector('[data-a="edit"]');
+  apb.textContent = stt==="approved" ? "Undo approval" : stt==="changed" ? "Approve changes" : "Approve";
+  if(stt!=="approved") apb.className="btn primary";
+  apb.hidden = role!=="accountant";
+  delb.hidden = role==="viewer" || (role==="staff" && stt!=="draft");
+  box.querySelector('[data-a="pdf"]').hidden = role==="staff" && stt!=="approved";
+  edb.hidden = role==="viewer";
+  confirmDel=false;
+  box.querySelector(".actions").onclick=async e=>{
+    const b=e.target.closest("[data-a]"); const a=b?.dataset.a; if(!a) return; const derr=$("d-err"); derr.textContent="";
+    try{
+      if(a==="edit") return openForm(v);
+      if(a==="pdf"){
+        if(role==="staff" && stt!=="approved") return;
+        b.disabled=true; b.textContent="Making PDF…";
+        try{
+          const downloads=await use("downloads"); if(!downloads) throw {code:"no_downloads"};
+          const blob=await buildPDF(v, s=>b.textContent=s);
+          b.textContent="Download PDF";
+          await downloads.save({filename:pdfName(v), data:blob});
+        }catch(x){ const c=x&&x.code; if(c!=="declined"&&c!=="cancelled") derr.textContent = c==="no_downloads" ? "Downloads aren't available in this view." : "Couldn't make the PDF ("+(c||x&&x.message||"error")+")."; }
+        finally{ b.disabled=false; b.textContent="Download PDF"; }
+        return;
+      }
+      if(a==="approve"){
+        if(stt==="approved"){ await db.doc("approved/"+v.id).delete(); toast("Approval undone: "+v.no+" will leave the books at the next posting"); }
+        else {
+          const needBank = (v.type==="payment"||v.type==="receipt") && v.lines.some(l=>l.side===(v.type==="receipt"?"Dr":"Cr") && !l.deduct && !l.account);
+          if(!v.no || needBank){ derr.textContent = "Tap Edit to add "+[!v.no?"the voucher number":"", needBank?(v.type==="receipt"?"the account it was received into":"the Paid from account"):""].filter(Boolean).join(" and ")+", save, then approve."; return; }
+          await db.doc("approved/"+v.id).set(snapshotOf(v)); toast("Approved "+v.no);
+        }
+      }
+      if(a==="del"){
+        if(!confirmDel){ confirmDel=true; b.textContent = approvals[v.id] ? "Tap again to delete (it leaves the books at the next posting)" : "Tap again to delete"; return; }
+        await db.doc("vouchers/"+v.id).delete();
+        if(approvals[v.id] && role==="accountant") await db.doc("approved/"+v.id).delete().catch(()=>{});
+        deleteFiles(v.docs);
+        toast("Deleted "+v.no); currentDetail=null; showView("list");
+      }
+    }catch(x){ derr.textContent = ["permission_denied","not_granted","invalid_argument"].includes(x&&x.code) ? "Your access doesn't allow this. Approvals and settings need the accountant (Editor) level." : "Couldn't update ("+(x&&x.code||"error")+"). Try again."; }
+  };
+  showView("detail");
+}
+// An approved voucher whose working copy was deleted: still in the books until the accountant decides.
+function showDeleted(id){
+  const a=approvals[id]; if(!a) return showView("list");
+  currentDetail=null; const box=$("detail");
+  box.innerHTML=`<div class="slip t-${a.type}" style="margin-top:12px"><div class="slip-head t-${a.type}"><h2><span class="tt"></span></h2><span class="no"></span></div>
+    <div class="slip-body"><div class="formnote">This voucher was deleted after it was approved. The approved version below is still in the books.</div>
+    <div class="paper"><img alt="Approved voucher"></div><div class="err" id="d-err" role="alert"></div>
+    <div class="actions"><button class="btn" data-a="restore">Restore the voucher</button><button class="btn danger" data-a="remove">Remove from the books</button></div></div></div>`;
+  box.querySelector(".tt").textContent=(TYPES[a.type]||TYPES.payment).label; box.querySelector(".no").textContent=a.no||"";
+  box.querySelector(".paper img").src=drawVoucher(normalize({...a})).toDataURL("image/jpeg",0.9);
+  box.querySelector(".actions").onclick=async e=>{
+    const k=e.target.closest("[data-a]")?.dataset.a; if(!k) return;
+    try{
+      if(k==="restore"){ const v={...a}; for(const f of ["id","voucherId","voucherUpdatedAt","approvedBy","approvedAt"]) delete v[f]; v.updatedAt=a.voucherUpdatedAt||Date.now(); await db.doc("vouchers/"+id).set(v); toast("Restored "+a.no); }
+      if(k==="remove"){ await db.doc("approved/"+id).delete(); toast(a.no+" will leave the books at the next posting"); }
+      showView("list");
+    }catch(x){ $("d-err").textContent="Couldn't update ("+(x&&x.code||"error")+")."; }
+  };
+  showView("detail");
+}
+
+// ---------- settings ----------
+$("tab-settings").onclick=()=>{ fillSettings(); showView("settings"); };
+const toLines = list => list.map(e=>e.label+" = "+e.account).join("\n");
+function fillSettings(c=config, accs=accounts){
+  $("s-ledger").value = ledger && ledger.sheetId ? `https://docs.google.com/spreadsheets/d/${ledger.sheetId}/edit` : "";
+  $("s-depts").value=c.departments.join("\n");
+  $("s-spend").value=toLines(c.spendTypes); $("s-payfrom").value=toLines(c.payFrom);
+  $("s-paidby").value=toLines(c.paidBy||DEFAULT_CONFIG.paidBy); $("s-recv").value=toLines(c.receiveTypes); $("s-into").value=toLines(c.receiveInto);
+  $("s-accounts").value=accs.join("\n"); $("s-err").textContent="";
+}
+$("s-reset").onclick=()=>fillSettings(DEFAULT_CONFIG, DEFAULT_ACCOUNTS);
+function parseChoices(id, name){
+  const out=[];
+  for(const raw of $(id).value.split("\n")){ const t=raw.trim(); if(!t) continue;
+    const k=t.lastIndexOf("="); if(k<1) throw `In "${name}", write each line as: what staff see = account. Check: "${t}"`;
+    const label=t.slice(0,k).trim(), account=t.slice(k+1).trim(); if(!label||!account) throw `In "${name}", this line is missing a part: "${t}"`;
+    out.push({label, account}); }
+  if(!out.length) throw `"${name}" needs at least one line.`;
+  return out;
+}
+$("settings-form").onsubmit=async e=>{
+  e.preventDefault(); const err=$("s-err"); err.textContent="";
+  if(!db) return err.textContent="Sign in with your PIN to save settings.";
+  let c;
+  try{
+    c={ departments:$("s-depts").value.split("\n").map(x=>x.trim()).filter(Boolean),
+        spendTypes:parseChoices("s-spend","Paid for"), payFrom:parseChoices("s-payfrom","Paid from"),
+        paidBy:parseChoices("s-paidby","Paid on the company's behalf by"), receiveTypes:parseChoices("s-recv","Received for"), receiveInto:parseChoices("s-into","Received into") };
+  }catch(m){ return err.textContent=String(m); }
+  let accs=[...new Set($("s-accounts").value.split("\n").map(x=>x.trim()).filter(Boolean))];
+  for(const k of ["spendTypes","payFrom","paidBy","receiveTypes","receiveInto"]) for(const e2 of c[k]) if(!accs.includes(e2.account)) accs.push(e2.account);
+  const ledgerInput=$("s-ledger").value;
+  try{ await db.doc("settings/config").set(c); await db.doc("settings/accounts").set({list:accs});
+       const lid=sheetIdFrom(ledgerInput);
+       if(ledgerInput.trim() && !lid) return err.textContent="That doesn't look like a Google Sheet link. Copy the address from the sheet's browser tab.";
+       if(lid !== (ledger&&ledger.sheetId||"")) await db.doc("settings/ledger").set(lid ? {sheetId:lid} : {});
+       config=c; accounts=accs; fillDepts(); toast("Settings saved"); showView("list"); }
+  catch(x){ err.textContent=["permission_denied","not_granted"].includes(x&&x.code) ? "You have view-only access, so you can't change settings." : "Couldn't save ("+(x&&x.code||"error")+")."; }
+};
+
+// ---------- general ledger (Google Sheets) ----------
+// "Post to ledger" rewrites the sheet's Journal tab from every approved voucher, so posting again is always safe:
+// edits and deletions in the app carry over and nothing is posted twice. Drafts stay out of the books.
+let ledger=null;
+const SHEETS="Google Sheets";
+const sheetIdFrom = u => (String(u||"").match(/\/d\/([A-Za-z0-9_-]{20,})/)||[])[1] || (/^[A-Za-z0-9_-]{25,}$/.test(String(u||"").trim()) ? String(u).trim() : "");
+function renderLedgerBar(){
+  const st=$("ledger-status"), a=$("ledger-link"); $("ledgerbar").classList.remove("bad");
+  if(!ledger || !ledger.sheetId){ st.textContent="General ledger: not linked yet. Add the Google Sheet link in Settings."; a.hidden=true; return; }
+  a.href=`https://docs.google.com/spreadsheets/d/${ledger.sheetId}/edit`; a.hidden=false;
+  st.textContent = ledger.lastPosted ? `Last posted ${ledger.lastPosted}: ${ledger.vouchers} vouchers, ${ledger.lines} lines.` : "General ledger linked. Not posted yet.";
+}
+function hktNow(){
+  const f=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Hong_Kong",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
+  const g=t=>f.find(x=>x.type===t)?.value||""; return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")} HKT`;
+}
+// One Journal row per voucher line, in the printed order (debits first).
+function ledgerRows(list, postedAt){
+  const txt = s => { s = String(s ?? ""); return /^[=+\-@']/.test(s) || /^\d[\d\s\/.-]*$/.test(s) ? "'" + s : s; };
+  const rank = l => l.side==="Dr" ? (l.deduct?1:0) : 2;
+  const rows=[];
+  for(const v of list){
+    const fx = v.currency && v.currency!=="HKD";
+    v.lines.map((l,k)=>({...l,k})).sort((a,b)=>rank(a)-rank(b)||a.k-b.k).forEach((l,i)=>{
+      const hkd = round2(Number(l.hkd)||0);
+      rows.push([v.date, txt(v.no), TYPES[v.type]?.prefix||v.type, txt(v.payTo||""), txt(l.account), txt(l.description||""),
+        l.side==="Dr" ? hkd : "", l.side==="Cr" ? hkd : "",
+        v.currency||"HKD", fx ? Number(l.amount)||0 : "", fx ? Number(v.rate)||"" : "",
+        v.chequeNo ? "'"+v.chequeNo : "", txt(v.department||""), "Approved", i+1, txt(v.id), "'"+postedAt]);
+    });
+  }
+  return rows;
+}
+function postable(){
+  return Object.values(approvals).map(a=>normalize({...a, id:a.voucherId||a.id}))
+    .sort((a,b)=>(a.date||"").localeCompare(b.date||"") || (a.no||"").localeCompare(b.no||""));
+}
+$("btn-post").onclick=()=>{
+  if(!ledger || !ledger.sheetId){ toast("Add the general ledger's Google Sheet link in Settings first."); fillSettings(); showView("settings"); $("s-ledger").focus(); return; }
+  const list=postable(), lines=list.reduce((s,v)=>s+v.lines.length,0);
+  const drafts=vouchers.filter(v=>statusOf(v)==="draft").length, changed=vouchers.filter(v=>statusOf(v)==="changed").length;
+  const gone=Object.keys(approvals).filter(id=>!vouchers.some(v=>v.id===id)).length;
+  $("ledger-confirm-text").textContent = `Post ${list.length} approved voucher${list.length===1?"":"s"} (${lines} lines) to the general ledger? The Journal tab is rewritten each time.`
+    + (drafts ? ` ${drafts} awaiting approval ${drafts===1?"is":"are"} left out.` : "")
+    + (changed ? ` ${changed} changed after approval ${changed===1?"goes":"go"} in as last approved.` : "")
+    + (gone ? ` ${gone} deleted after approval ${gone===1?"is":"are"} still included until you remove ${gone===1?"it":"them"}.` : "");
+  $("ledger-confirm").hidden=false;
+};
+$("btn-post-cancel").onclick=()=>{ $("ledger-confirm").hidden=true; };
+$("btn-post-go").onclick=async ()=>{
+  const btn=$("btn-post-go"), bar=$("ledgerbar"), st=$("ledger-status");
+  btn.disabled=true; btn.textContent="Posting…"; bar.classList.remove("bad");
+  try{
+    const mcp=await use("mcp"); if(!mcp) throw {code:"no_mcp"};
+    const id=ledger.sheetId, postedAt=hktNow(), list=postable(), rows=ledgerRows(list, postedAt);
+    st.textContent="Reading the ledger…";
+    const cur=await mcp.callTool(SHEETS,"get_values",{spreadsheetId:id, range:"Journal!B:B"},{cache:false});
+    const had=Math.max(0, ((cur.payload&&cur.payload.values)||[]).length-1);
+    st.textContent=`Writing ${rows.length} lines…`;
+    if(rows.length) await mcp.callTool(SHEETS,"update_values",{spreadsheetId:id, range:`Journal!A2:Q${rows.length+1}`, values:rows});
+    if(had>rows.length) await mcp.callTool(SHEETS,"batch_clear_values",{spreadsheetId:id, ranges:[`Journal!A${rows.length+2}:Q${had+1}`]});
+    await mcp.callTool(SHEETS,"update_values",{spreadsheetId:id, range:"Settings!B8", values:[[`'${postedAt}, ${list.length} vouchers, ${rows.length} lines`]]});
+    const info={...(ledger||{}), sheetId:id, lastPosted:postedAt, vouchers:list.length, lines:rows.length};
+    ledger=info; renderLedgerBar();
+    try{ await db.doc("settings/ledger").set(info); }catch(x){}
+    $("ledger-confirm").hidden=true; toast(`Posted ${list.length} vouchers to the general ledger`); loadRates();
+  }catch(e){
+    const c=(e&&e.code)||"error"; bar.classList.add("bad");
+    st.textContent =
+        c==="no_mcp"||c==="offline" ? "Can't reach the MFP server on the Mac mini."
+      : c==="server_not_connected" ? "The ledger sheet's Apps Script link isn't set. Add it in Settings (step 2 under General ledger), then post again."
+      : c==="upstream_error" ? (e.message||"The ledger sheet's Apps Script didn't answer.")
+      : c==="session_expired" ? "You were signed out. Sign in with your PIN, then post again."
+      : c==="not_in_manifest"||c==="permission_denied" ? "Only the accountant can post to the ledger."
+      : c==="blocked_by_policy"||c==="approval_required" ? "Your organisation's settings block this page from writing to Google Sheets."
+      : c==="tool_error" ? "Google Sheets refused the update: "+(e.message||"check that you have edit access to the ledger sheet")+"."
+      : "Google Sheets didn't confirm the update ("+c+"). Posting again is safe: it rewrites the whole Journal.";
+  }finally{ btn.disabled=false; btn.textContent="Post now"; }
+};
+
+// ---------- export ----------
+$("btn-export").onclick = async ()=>{
+  const m=$("f-month").value; const mv=monthVouchers().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.no||"").localeCompare(b.no||""));
+  if(!mv.length) return toast("No vouchers in this month to export.");
+  const downloads = await use("downloads");
+  if(!downloads) return toast("Downloads aren't available in this view.");
+  const esc=s=>{ s=String(s??""); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+  const rows=[["Date","Voucher No","Type","Pay To / From","Department","Account","Description","Debit HKD","Credit HKD","Currency","Foreign Amount","Rate","Cheque No","Status"]];
+  for(const v of mv) for(const l of v.lines){
+    const fx=v.currency&&v.currency!=="HKD";
+    rows.push([v.date, v.no, TYPES[v.type]?.prefix||v.type, v.payTo, v.department||"", l.account, l.description,
+      l.side==="Dr"?(Number(l.hkd)||0).toFixed(2):"", l.side==="Cr"?(Number(l.hkd)||0).toFixed(2):"",
+      v.currency||"HKD", fx?(Number(l.amount)||0).toFixed(2):"", fx?v.rate:"", v.chequeNo||"", STATUS_LABEL[statusOf(v)]]);
+  }
+  const csv="﻿"+rows.map(r=>r.map(esc).join(",")).join("\r\n");
+  try{ await downloads.save({filename:`MFP-ledger-${m||"all"}.csv`, data:csv}); toast("Ledger exported"); }
+  catch(e){ if(e&&e.code!=="cancelled"&&e.code!=="declined") toast("Export didn't complete ("+(e&&e.code||"error")+")."); }
+};
+
+// ---------- self-hosted: ledger connection and start over ----------
+let serverCfg=null;
+async function loadServerCfg(){ try{ serverCfg=await mfpServer.api("/api/config"); $("s-script").value=serverCfg.appsScriptUrl||""; }catch(e){} }
+$("tab-settings").addEventListener("click", loadServerCfg);
+$("s-copy-script").onclick=async ()=>{
+  const m=$("s-script-msg");
+  try{ if(!serverCfg) await loadServerCfg(); await navigator.clipboard.writeText(serverCfg.appsScript); m.textContent="Copied. Paste it into Apps Script."; }
+  catch(e){ m.textContent="Couldn't copy here. Open /apps-script on the desktop instead."; }
+};
+$("s-test-script").onclick=async ()=>{
+  const m=$("s-script-msg");
+  if(/script\.google/.test($("s-ledger").value)){ m.textContent="The General ledger box above has the Apps Script link. Put the Google Sheet link (docs.google.com/spreadsheets/…) there instead."; return; }
+  if(!sheetIdFrom($("s-ledger").value)){ m.textContent="First paste the Google Sheet link in the General ledger box above."; $("s-ledger").focus(); return; }
+  m.textContent="Testing…";
+  try{
+    await mfpServer.postJSON("/api/config",{appsScriptUrl:$("s-script").value});
+    const r=await mfpServer.postJSON("/api/sheets",{tool:"get_values",input:{spreadsheetId:ledger&&ledger.sheetId||sheetIdFrom($("s-ledger").value), range:"Settings!B3"}});
+    m.textContent="Connected: "+(((r.payload||{}).values||[[""]])[0][0]||"sheet reached");
+  }catch(e){ m.textContent="Not connected: "+(e.message||e.code); }
+};
+$("settings-form").addEventListener("submit", ()=>{ mfpServer.postJSON("/api/config",{appsScriptUrl:$("s-script").value}).catch(e=>toast("Ledger link not saved: "+e.message)); });
+let wipeArmed=false;
+$("s-wipe").onclick=async ()=>{
+  const b=$("s-wipe"), m=$("s-wipe-msg");
+  if(!wipeArmed){ wipeArmed=true; b.textContent="Yes, delete all vouchers"; m.textContent="Tap again to confirm."; setTimeout(()=>{ wipeArmed=false; b.textContent="Delete all vouchers…"; m.textContent=""; },6000); return; }
+  b.disabled=true; m.textContent="Deleting…";
+  try{ await mfpServer.api("/api/admin/reset",{method:"POST"}); toast("All vouchers deleted. Post to the ledger to clear the sheet."); setTimeout(()=>location.reload(),800); }
+  catch(e){ m.textContent="Couldn't delete: "+e.message; b.disabled=false; }
+};
+</script>
+
+</html>
