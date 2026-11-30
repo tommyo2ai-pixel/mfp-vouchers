@@ -1,0 +1,11 @@
+# Real accounting data, PINs, Apps Script secret, session tokens, photos and backups: never in Git
+/data/
+# Logs
+*.log
+data-server.log
+# Local and OS files
+.env
+.env.*
+!.env.example
+node_modules/
+.DS_Store
