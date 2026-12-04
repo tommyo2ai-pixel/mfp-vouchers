@@ -217,3 +217,6 @@ begin
 end $$;
 revoke all on function public.reset_vouchers() from public, anon;
 grant execute on function public.reset_vouchers() to authenticated;
+
+-- trigger function: not callable from the API
+revoke all on function public.docs_before_write() from public, anon, authenticated;
