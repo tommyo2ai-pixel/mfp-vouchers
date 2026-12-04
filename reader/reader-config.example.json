@@ -1,0 +1,8 @@
+{
+  "supabaseUrl": "https://hyquarlhpyawwukxnqel.supabase.co",
+  "supabaseKey": "PUBLIC ANON KEY (same as docs/config.js)",
+  "email": "reader@mfp-vouchers.app",
+  "password": "THE READER PASSWORD",
+  "ollamaUrl": "http://127.0.0.1:11434",
+  "model": "mfp-gemma"
+}
