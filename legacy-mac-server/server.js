@@ -7,7 +7,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const ROOT = __dirname;
-const PUB = path.join(ROOT, "public");
+const PUB = path.join(ROOT, "..", "docs"); // legacy: the old Mac-mini app, kept for reference
 const DATA = process.env.MFP_DATA || path.join(ROOT, "data");
 const FILES = path.join(DATA, "files");
 fs.mkdirSync(FILES, { recursive: true });

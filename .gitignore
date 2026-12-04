@@ -9,3 +9,6 @@ data-server.log
 !.env.example
 node_modules/
 .DS_Store
+# The Mac mini reader's own login (never in Git)
+reader/reader-config.json
+reader/reader.log

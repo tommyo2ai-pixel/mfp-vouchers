@@ -8,11 +8,13 @@
 <meta name="apple-mobile-web-app-title" content="MFP Vouchers">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#1E6650">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="icon" href="/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <title>MFP Vouchers</title>
-<script src="/shim.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="lib/supabase.js"></script>
+<script src="shim.js?v=4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -351,7 +353,7 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
         <div class="err" id="s-err" role="alert"></div>
         <div class="actions"><button type="button" class="btn ghost" id="s-reset">Restore defaults</button><button type="submit" class="btn primary">Save settings</button></div>
         <div class="field" style="border-top:1px solid var(--line);padding-top:14px;margin-top:6px"><label>Start over</label>
-          <span class="hint">Deletes every voucher, approval and attached document in this app (settings and the ledger link are kept; a backup copy is saved on the Mac mini). The Google Sheet is cleared the next time you post.</span>
+          <span class="hint">Deletes every voucher, approval and attached document in this app (settings and the ledger link are kept). The Google Sheet is cleared the next time you post.</span>
           <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button type="button" class="btn danger small" id="s-wipe">Delete all vouchers…</button><span class="hint" id="s-wipe-msg"></span></div></div>
       </div>
     </form>
@@ -446,7 +448,7 @@ $("f-month").value = todayStr().slice(0,7);
 render();
 const booted = (async ()=>{
   [db, assets, sample, user] = await Promise.all(["db","assets","sample","user"].map(use));
-  if(!db){ banner("Can't reach the MFP server on the Mac mini. Check that Tailscale is on, then reopen the app.", true); return; }
+  if(!db){ banner("Can't reach the voucher server. Check your internet connection, then reopen the app.", true); return; }
   if(user){ try{ me = await user.id(); }catch(e){} }
   role = await detectRole(); applyRoleUI();
   if(role==="viewer") banner("You can view vouchers. Ask the accountant for Contributor access to add them.");
@@ -645,7 +647,7 @@ $("v-dept").onchange=()=>{ if($("v-dept").value) lsSet("mfp-dept", $("v-dept").v
 function openForm(v){
   readCtl?.abort(); reading=false;
   form = { id:v?v.id:null, type:v?v.type:"payment",
-    docs:(v?v.docs:[]).map(d=>({...d, url: d.kind==="pdf" || d.store==="db" ? "" : "/_blob/"+d.id})),
+    docs:(v?v.docs:[]).map(d=>({...d, url: ""})),
     xfer: v && v.xfer ? {...v.xfer} : null,
     lines: v ? v.lines.map(l=>({side:l.side, account:l.account||"", category:l.category||"", description:l.description||"", amount: String(l.amount ?? l.hkd ?? ""), ai:{}}))
              : [blankLine("Dr"), blankLine("Cr", role==="staff" ? "" : "SCB C/A")], adv:false };
@@ -1036,8 +1038,8 @@ async function shrink(file, max=1800){
 }
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error("couldn't load "+src.split("/").pop())); document.head.append(s); }); }
 async function pdfjs(){
-  if(!window.pdfjsLib) await loadScript("/lib/pdf.min.js");
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("/lib/pdf.worker.min.js", location.href).href;
+  if(!window.pdfjsLib) await loadScript("lib/pdf.min.js");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("lib/pdf.worker.min.js", location.href).href;
   return pdfjsLib;
 }
 // Render PDF pages to JPEG images (for reading and for the filed PDF).
@@ -1081,7 +1083,6 @@ function deleteFiles(docs){
 }
 const urlCache={};
 async function docURL(d){
-  if(d.store!=="db") return "/_blob/"+d.id;
   if(!urlCache[d.id]) urlCache[d.id]=URL.createObjectURL(await docBlob(d));
   return urlCache[d.id];
 }
@@ -1096,8 +1097,7 @@ $("lb-close").onclick=()=>{ $("lightbox").hidden=true; $("lb-body").replaceChild
 async function docBlob(d){
   if(d.blob) return d.blob;
   if(d.store==="db"){ d.blob=await readFileFromDb(d.id); return d.blob; }
-  const r=await fetch("/_blob/"+d.id); if(!r.ok) throw new Error("document "+r.status);
-  d.blob=await r.blob(); return d.blob;
+  d.blob=await window.mfpBlob(d.id); return d.blob;
 }
 async function docImages(d, maxPages){
   if(d.kind==="pdf"){ if(!d.pages || d.pages.length<Math.min(maxPages,4)) d.pages=await pdfToImages(await docBlob(d), maxPages); return d.pages; }
@@ -1107,7 +1107,9 @@ function renderDocs(){
   const box=$("photos"); [...box.querySelectorAll(".thumb")].forEach(n=>n.remove());
   form.docs.forEach((d,i)=>{
     const t=document.createElement("div"); t.className="thumb";
-    if(d.url){ const img=new Image(); img.src=d.url; img.alt=d.name||"Supporting document "+(i+1); t.append(img); } else t.append("PDF");
+    if(d.url){ const img=new Image(); img.src=d.url; img.alt=d.name||"Supporting document "+(i+1); t.append(img); }
+    else if(d.kind!=="pdf" && d.id){ const img=new Image(); img.alt=d.name||"Supporting document "+(i+1); t.append(img); docURL(d).then(u=>{ d.url=u; img.src=u; }).catch(()=>{}); }
+    else t.append("PDF");
     if(d.kind==="pdf"){ const g=document.createElement("span"); g.className="tag"; g.textContent="PDF"; t.append(g); }
     const x=document.createElement("button"); x.type="button"; x.textContent="×"; x.setAttribute("aria-label","Remove document");
     x.onclick=()=>{ form.docs.splice(i,1); renderDocs(); updateReadBtn(); };
@@ -1218,7 +1220,7 @@ async function readDocs(){
     if(ctl.signal.aborted) return;
     const c=sampleErr(e);
     setStatus("bad",
-        c==="offline" ? "The phone lost its connection to the Mac mini while waiting. Tap Read again."
+        c==="offline" ? "The phone lost its connection while waiting. Tap Read again."
       : c==="upstream_error" ? (e.message||"The local AI didn't answer")+" Tap Read again, or enter the details by hand."
       : c==="session_expired" ? "You were signed out. Sign in with your PIN, then tap Read again."
       : c==="no_text" ? "No text could be found. Retake the photo flat and in good light, or enter the details by hand."
@@ -1288,10 +1290,10 @@ async function ocrBlobs(blobs, ctl){
   try{
     if(!window.Tesseract){
       setStatus("busy","Loading the text reader (first time only, about 12 MB)…");
-      await loadScript("/lib/tesseract.min.js");
+      await loadScript("lib/tesseract.min.js");
     }
     if(!ocrWorker){
-      const base=new URL("/ocr/", location.href).href;
+      const base=new URL("ocr/", location.href).href;
       setStatus("busy","Loading the text reader (first time only, about 12 MB)…");
       const langs = await Promise.all(["eng","chi_tra"].map(async code=>{
         const resp = await fetch(base+code+".traineddata.gz.b64.txt");
@@ -1493,7 +1495,7 @@ function drawVoucher(v){
 }
 const pdfName = v => (`${(v.date||"").replace(/-/g,"")} - ${v.no} ${v.payTo}`.replace(/[\\/:*?"<>|]+/g," ").replace(/\s+\)/g,")").replace(/\s+/g," ").trim())+".pdf";
 async function buildPDF(v, onStep){
-  if(!window.jspdf) await loadScript("/lib/jspdf.umd.min.js");
+  if(!window.jspdf) await loadScript("lib/jspdf.umd.min.js");
   const doc=new jspdf.jsPDF({unit:"pt", format:"a4", compress:true});
   doc.addImage(drawVoucher(v).toDataURL("image/jpeg",0.92),"JPEG",0,0,595.28,841.89);
   for(const d of v.docs||[]){
@@ -1547,7 +1549,7 @@ function showDetail(id){
   for(const d of v.docs){
     const a=document.createElement("a"); a.title=d.name||"Supporting document";
     if(d.store==="db"){ a.href="#"; a.onclick=ev=>{ ev.preventDefault(); openLightbox(d); }; }
-    else { a.href="/_blob/"+d.id; a.target="_blank"; a.rel="noopener"; }
+    else { a.href="#"; a.onclick=ev=>{ ev.preventDefault(); openLightbox(d); }; }
     if(d.kind==="pdf") a.textContent="PDF";
     else { const img=new Image(); img.alt="Supporting document"; a.append(img); docURL(d).then(u=>img.src=u).catch(()=>{}); }
     dl.append(a);
@@ -1726,7 +1728,7 @@ $("btn-post-go").onclick=async ()=>{
   }catch(e){
     const c=(e&&e.code)||"error"; bar.classList.add("bad");
     st.textContent =
-        c==="no_mcp"||c==="offline" ? "Can't reach the MFP server on the Mac mini."
+        c==="no_mcp"||c==="offline" ? "Can't reach the voucher server. Check your internet connection."
       : c==="server_not_connected" ? "The ledger sheet's Apps Script link isn't set. Add it in Settings (step 2 under General ledger), then post again."
       : c==="upstream_error" ? (e.message||"The ledger sheet's Apps Script didn't answer.")
       : c==="session_expired" ? "You were signed out. Sign in with your PIN, then post again."
