@@ -12,10 +12,10 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>MFP Vouchers</title>
-<script>window.MFP_VERSION="2026.12.08-1421";</script>
-<script src="config.js?v=2026.12.08-1421"></script>
+<script>window.MFP_VERSION="2026.12.08-2229";</script>
+<script src="config.js?v=2026.12.08-2229"></script>
 <script src="lib/supabase.js"></script>
-<script src="shim.js?v=2026.12.08-1421"></script>
+<script src="shim.js?v=2026.12.08-2229"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -656,6 +656,12 @@ function markDeduct(){
 const bankLine = () => form.lines.find(l=>l.side===bankSide() && !l.deduct);
 const dedLine = () => form.type==="receipt" ? form.lines.find(l=>l.deduct) : null;
 const isItem = l => l.side===mainSide() && !l.deduct;
+function lastPayer(){
+  const ok=config.paidBy.map(e=>e.account);
+  const last=vouchers.filter(v=>v.type==="journal").sort((x,y)=>(Number(y.createdAt)||0)-(Number(x.createdAt)||0))
+    .map(v=>((v.lines||[]).find(l=>l.side==="Cr")||{}).account).find(a=>ok.includes(a));
+  return last || ok[0] || "";
+}
 function simpleFits(){ if(form.type==="transfer") return !!form.xfer; return form.lines.filter(l=>l.side===bankSide() && !l.deduct).length===1; }
 function chooseMode(){ markDeduct(); form.adv = !simpleFits(); }
 const lsGet=k=>{ try{ return localStorage.getItem(k)||""; }catch(e){ return ""; } };
@@ -1299,6 +1305,8 @@ function applyRead(r){
   } else { form.lines=[blankLine(mainSide()), blankLine(bankSide(), form.type==="journal"?"":(cur==="HKD"?"SCB C/A":"SCB USD S/A"))]; blank.push("entries"); }
   // simple entry needs exactly one paying account; add it if the AI gave none
   if(form.type!=="journal" && !form.lines.some(l=>l.side===bankSide())) form.lines.push(blankLine(bankSide(), cur==="HKD"?"SCB C/A":"SCB USD S/A"));
+  // a journal needs who paid on the company's behalf; when the receipt doesn't say, use the payer of the latest journal
+  if(form.type==="journal" && !form.lines.some(l=>l.side==="Cr")) form.lines.push(blankLine("Cr", lastPayer()));
   if(accOnlyBank()){ form.adv=false; const bk0=form.lines.find(l=>l.side===bankSide() && !l.deduct); if(bk0){ bk0.account=""; bk0.category=""; bk0.description=""; } }
   // payments: the Paid from line only carries SCB#<cheque no.>; anything else there is the accountant's to write
   if(form.type==="payment" || form.type==="journal") for(const l of form.lines) if(l.side==="Cr" && !l.deduct && !/^SCB#/i.test(l.description||"")){ l.description=""; if(l.ai) l.ai.description=false; }
@@ -1980,7 +1988,7 @@ async function applyUpdate(){
   const b=$("btn-update"); b.disabled=true; b.textContent="Updating…";
   // fetch the new files past the phone's saved copies, then reopen the app on them
   const v=updateTo||Date.now();
-  await Promise.all(["./","index.html","config.js?v=2026.12.08-1421"+v,"shim.js?v=2026.12.08-1421"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
+  await Promise.all(["./","index.html","config.js?v=2026.12.08-2229"+v,"shim.js?v=2026.12.08-2229"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
   const u=new URL(location.href); u.searchParams.set("v", v); location.replace(u.toString());
 }
 window.mfpCheckUpdate = checkForUpdate;
