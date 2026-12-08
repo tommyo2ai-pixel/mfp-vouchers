@@ -73,6 +73,11 @@ button{cursor:pointer}
 .ledgerbar{margin-top:10px;font-size:.86rem;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
 .ledgerbar a{color:var(--accent);font-weight:600}
 .ledgerbar.bad{color:var(--bad)}
+.mrow{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}.mrow label{display:grid;gap:4px;font-size:.8rem;color:var(--muted);min-width:180px}
+.mlist{display:grid;gap:2px;margin:6px 0 10px;max-height:260px;overflow:auto;border-top:1px solid var(--line);padding-top:6px}
+.mlist label{display:flex;gap:8px;align-items:baseline;font-size:.88rem;padding:4px 0;cursor:pointer}.mlist .amt{margin-left:auto;font-family:var(--f-mono,monospace);white-space:nowrap}
+.mlist .st{color:var(--warn,#9A6700);font-size:.78rem}
+#m-paper img{width:100%;max-width:520px;border:1px solid var(--line);background:#fff}
 .ledger-confirm{margin-top:10px;border:1px solid var(--accent);border-radius:var(--r);padding:12px;background:var(--card)}
 .ledger-confirm p{margin:0 0 10px}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
@@ -224,11 +229,23 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
       <input type="search" id="f-q" placeholder="Search pay to, no., account…" aria-label="Search">
       <button class="btn primary" id="btn-post">Post to ledger</button>
       <button class="btn" id="btn-export">Export CSV</button>
+      <button class="btn" id="btn-month">Monthly summary</button>
     </div>
     <div class="ledgerbar" id="ledgerbar"><span id="ledger-status">General ledger: not linked yet. Add the Google Sheet link in Settings.</span> <a id="ledger-link" href="#" target="_blank" rel="noopener" hidden>Open ledger</a></div>
     <div class="ledger-confirm" id="ledger-confirm" hidden>
       <p id="ledger-confirm-text"></p>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="btn-post-go">Post now</button><button class="btn ghost" id="btn-post-cancel">Cancel</button></div>
+    </div>
+    <div class="ledger-confirm" id="month-panel" hidden>
+      <p><b>Monthly summary</b> · one voucher page for the month, followed by every receipt in the same order. This is a printout: the vouchers themselves stay as they are in the ledger.</p>
+      <div class="mrow">
+        <label>Vouchers<select class="inp" id="m-type"><option value="journal">Journal (JV)</option><option value="payment">Payment (PV)</option><option value="receipt">Receipt (RV)</option></select></label>
+        <label id="m-party-label">Paid by<select class="inp" id="m-party"></select></label>
+      </div>
+      <div class="mlist" id="m-list"></div>
+      <div class="paper" id="m-paper" hidden><img alt="Monthly summary voucher"></div>
+      <div class="err" id="m-err" role="alert"></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="btn-month-pdf">Download PDF</button><button class="btn ghost" id="btn-month-close">Close</button></div>
     </div>
     <div class="list" id="list"></div>
     <div class="empty" id="empty">
@@ -488,7 +505,7 @@ async function detectRole(){
 function applyRoleUI(){
   const acc = role==="accountant";
   $("role-chip").hidden=false; $("role-chip").textContent = acc ? "Accountant" : role==="staff" ? "Staff" : "View only";
-  for(const id of ["tab-settings","btn-post","btn-export","ledgerbar"]) $(id).hidden=!acc;
+  for(const id of ["tab-settings","btn-post","btn-export","btn-month","ledgerbar"]) $(id).hidden=!acc;
   $("tab-new").hidden = role==="viewer";
 }
 const STATUS_LABEL = {draft:"Awaiting approval", changed:"Changed after approval", approved:"Approved", deleted:"Deleted after approval"};
@@ -1510,6 +1527,127 @@ async function buildPDF(v, onStep){
   }
   return doc.output("blob");
 }
+
+// ---------- monthly summary ----------
+// One voucher page for the month (debits and credits summed by account, each receipt's amount in the
+// description, currencies shown separately), then each receipt, numbered in the same order.
+// It is a printout: the vouchers themselves stay as they are, and in the ledger.
+const bankSideOf = t => t==="receipt" ? "Dr" : "Cr";
+const isBankLine = (v,l) => l.side===bankSideOf(v.type) && !l.deduct;
+const receiptAmount = v => (v.lines||[]).filter(l=>isBankLine(v,l)).reduce((a,l)=>a+(Number(l.amount)||0),0);
+const partyOf = v => { const l=(v.lines||[]).find(l=>isBankLine(v,l)); return (l&&l.account)||""; };
+const curOfV = v => v.currency||"HKD";
+const money = (cur, n) => cur+" "+fmt(n);
+let mSel=new Set();
+function monthCandidates(){
+  const t=$("m-type").value;
+  return monthVouchers().filter(v=>v.type===t).sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.no||"").localeCompare(b.no||""));
+}
+function monthChosen(){
+  const p=$("m-party").value;
+  return monthCandidates().filter(v=>(!p || partyOf(v)===p) && mSel.has(v.id));
+}
+function summaryVoucher(list){
+  const m=$("f-month").value, t=$("m-type").value, T=TYPES[t]||TYPES.journal;
+  const last=new Date(Date.UTC(+m.slice(0,4), +m.slice(5,7), 0)).toISOString().slice(0,10);
+  const items=list.map((v,i)=>({v, n:i+1, cur:curOfV(v), rate:Number(v.rate)||1}));
+  const groups=new Map();
+  for(const it of items) for(const l of it.v.lines||[]){
+    const bank=isBankLine(it.v,l), k=l.side+"|"+(l.account||"")+"|"+(bank?"b":"i");
+    if(!groups.has(k)) groups.set(k,{side:l.side, account:l.account||"", bank, hkd:0, per:new Map()});
+    const g=groups.get(k); g.hkd+=Number(l.hkd)||0;
+    const e=g.per.get(it)||{amt:0,hkd:0}; e.amt+=Number(l.amount)||0; e.hkd+=Number(l.hkd)||0; g.per.set(it,e);
+  }
+  const lines=[];
+  for(const g of groups.values()){
+    let description;
+    if(!g.bank){
+      // each receipt's amount, in the order of the attached receipts
+      const parts=[...g.per].map(([it,e])=>`(${it.n}) ${money(it.cur,e.amt)}`);
+      const per = parts.length<=12 ? 1 : parts.length<=24 ? 2 : 3; // keep a long month on one page
+      description=[]; for(let i=0;i<parts.length;i+=per) description.push(parts.slice(i,i+per).join("     "));
+      description=description.join("\n");
+    } else {
+      // currencies shown separately: foreign total @ rate = HKD
+      const byCur=new Map();
+      for(const [it,e] of g.per){ const c=byCur.get(it.cur)||{amt:0,hkd:0,rates:new Set()}; c.amt+=e.amt; c.hkd+=e.hkd; c.rates.add(it.rate); byCur.set(it.cur,c); }
+      description=[...byCur].map(([cur,c])=> cur==="HKD" ? `HKD ${fmt(c.hkd)}`
+        : `${money(cur,c.amt)} @${c.rates.size===1?fmtRate([...c.rates][0]):"various rates"} = HKD ${fmt(c.hkd)}`).join("\n");
+    }
+    lines.push({side:g.side, account:g.account, description, amount:Math.round(g.hkd*100)/100, hkd:Math.round(g.hkd*100)/100});
+  }
+  const p=$("m-party").value;
+  return {type:t, no:`${T.prefix}${m.slice(2,4)}${m.slice(5,7)} Monthly`, date:last, currency:"HKD", rate:1, fxNote:"",
+    payTo: t==="journal" ? "" : `Various (${list.length} receipt${list.length===1?"":"s"})`, accountNo:"", lines, docs:[]};
+}
+function renderMonthPanel(){
+  const all=monthCandidates(), t=$("m-type").value;
+  $("m-party-label").firstChild.textContent = t==="receipt" ? "Received into" : t==="payment" ? "Paid from" : "Paid by";
+  const parties=[...new Set(all.map(partyOf).filter(Boolean))].sort();
+  const keep=$("m-party").value;
+  $("m-party").replaceChildren(new Option("All","") , ...parties.map(a=>new Option(a,a)));
+  $("m-party").value = parties.includes(keep) ? keep : (parties.length===1 ? parties[0] : "");
+  const p=$("m-party").value, shown=all.filter(v=>!p || partyOf(v)===p);
+  const box=$("m-list"); box.replaceChildren();
+  if(!shown.length){ box.textContent="No "+(TYPES[t]||{}).label+"s in this month."; }
+  for(const v of shown){
+    const lab=document.createElement("label"), cb=document.createElement("input"); cb.type="checkbox"; cb.checked=mSel.has(v.id);
+    cb.onchange=()=>{ cb.checked?mSel.add(v.id):mSel.delete(v.id); drawMonthPreview(); };
+    const txt=document.createElement("span"); txt.textContent=`${v.no||"No. pending"} · ${dmy(v.date)} · ${v.payTo||""}`;
+    const st=statusOf(v); if(st!=="approved"){ const s2=document.createElement("span"); s2.className="st"; s2.textContent=" "+STATUS_LABEL[st]; txt.append(s2); }
+    const amt=document.createElement("span"); amt.className="amt"; amt.textContent=money(curOfV(v), receiptAmount(v));
+    lab.append(cb, txt, amt); box.append(lab);
+  }
+  drawMonthPreview();
+}
+function drawMonthPreview(){
+  const list=monthChosen(), pp=$("m-paper");
+  $("m-err").textContent=""; $("btn-month-pdf").disabled=!list.length;
+  if(!list.length){ pp.hidden=true; return; }
+  pp.hidden=false; pp.querySelector("img").src=drawVoucher(summaryVoucher(list)).toDataURL("image/jpeg",0.9);
+}
+function openMonthPanel(){
+  mSel=new Set(monthCandidates().filter(v=>statusOf(v)==="approved").map(v=>v.id));
+  $("month-panel").hidden=false; renderMonthPanel();
+}
+async function buildMonthPDF(sv, list, onStep){
+  if(!window.jspdf) await loadScript("lib/jspdf.umd.min.js");
+  const doc=new jspdf.jsPDF({unit:"pt", format:"a4", compress:true});
+  doc.addImage(drawVoucher(sv).toDataURL("image/jpeg",0.92),"JPEG",0,0,595.28,841.89);
+  for(const [i,v] of list.entries()){
+    const label=`(${i+1})  ${v.no||"No. pending"}   ${dmy(v.date)}   ${money(curOfV(v), receiptAmount(v))}`;
+    const page=()=>{ doc.addPage("a4","p"); doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.text(label, 24, 26); };
+    if(!(v.docs||[]).length){ page(); doc.setFont("helvetica","normal"); doc.text("No receipt attached to this voucher.", 24, 50); continue; }
+    for(const d of v.docs){
+      onStep&&onStep(`Adding receipt ${i+1} of ${list.length}…`);
+      const src = d.kind==="pdf" ? await pdfToImages(await docBlob(d), 30) : [await docBlob(d)];
+      for(const b of src){
+        const bmp=await createImageBitmap(b);
+        const c=document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height; const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); cx.drawImage(bmp,0,0);
+        const top=40, k=Math.min(595.28/bmp.width, (841.89-top)/bmp.height), w=bmp.width*k, h=bmp.height*k;
+        page(); doc.addImage(c.toDataURL("image/jpeg",0.85),"JPEG",(595.28-w)/2,top+(841.89-top-h)/2,w,h);
+      }
+    }
+  }
+  return doc.output("blob");
+}
+$("btn-month").onclick=()=>{ if($("month-panel").hidden) openMonthPanel(); else $("month-panel").hidden=true; };
+$("btn-month-close").onclick=()=>{ $("month-panel").hidden=true; };
+$("m-type").onchange=()=>openMonthPanel();
+$("m-party").onchange=()=>renderMonthPanel();
+$("f-month").addEventListener("input", ()=>{ if(!$("month-panel").hidden) openMonthPanel(); });
+$("btn-month-pdf").onclick=async()=>{
+  const b=$("btn-month-pdf"), list=monthChosen(); if(!list.length) return;
+  b.disabled=true; b.textContent="Making PDF…";
+  try{
+    const downloads=await use("downloads"); if(!downloads) throw {code:"no_downloads"};
+    const sv=summaryVoucher(list), p=$("m-party").value;
+    const blob=await buildMonthPDF(sv, list, s=>b.textContent=s);
+    const name=(`${sv.date.replace(/-/g,"")} - ${sv.no} summary${p?" "+p:""}`.replace(/[\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim())+".pdf";
+    await downloads.save({filename:name, data:blob});
+  }catch(x){ const c=x&&x.code; if(c!=="cancelled") $("m-err").textContent="Couldn't make the PDF ("+(c||x&&x.message||"error")+")."; }
+  finally{ b.disabled=false; b.textContent="Download PDF"; }
+};
 
 // ---------- detail ----------
 function showDetail(id){

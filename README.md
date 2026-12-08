@@ -15,6 +15,10 @@ Ming Fong Paper's voucher book: take a photo → the voucher fills itself in →
 
 If the Mac mini is off, the app still works; only photo reading falls back to the phone's own text reader.
 
+## Monthly summary
+
+Accountant → **Monthly summary** (next to Export CSV): choose the month, the voucher type (JV / PV / RV) and who paid. It makes one voucher page for the month (debits and credits summed by account, each receipt's amount in the description, each currency shown with its rate and HKD value), followed by every receipt numbered in the same order. It is a printout only: the individual vouchers stay in the ledger.
+
 ## Who can do what (enforced by the database, not just hidden)
 
 - **Accountant:** everything — approve, number vouchers, choose the paying bank account, settings, post to the ledger, start over.
