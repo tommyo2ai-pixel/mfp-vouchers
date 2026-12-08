@@ -78,6 +78,8 @@ button{cursor:pointer}
 .mlist label{display:flex;gap:8px;align-items:baseline;font-size:.88rem;padding:4px 0;cursor:pointer}.mlist .amt{margin-left:auto;font-family:var(--f-mono,monospace);white-space:nowrap}
 .mlist .st{color:var(--warn,#9A6700);font-size:.78rem}
 #m-paper img{width:100%;max-width:520px;border:1px solid var(--line);background:#fff}
+.mreceipts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.mreceipts figure{margin:0;width:120px;font-size:.75rem;color:var(--muted)}
+.mreceipts img{width:120px;height:160px;object-fit:cover;border:1px solid var(--line);border-radius:4px;background:#fff;display:block}
 .ledger-confirm{margin-top:10px;border:1px solid var(--accent);border-radius:var(--r);padding:12px;background:var(--card)}
 .ledger-confirm p{margin:0 0 10px}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
@@ -241,9 +243,11 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
       <div class="mrow">
         <label>Vouchers<select class="inp" id="m-type"><option value="journal">Journal (JV)</option><option value="payment">Payment (PV)</option><option value="receipt">Receipt (RV)</option></select></label>
         <label id="m-party-label">Paid by<select class="inp" id="m-party"></select></label>
+        <label id="m-acct-label">Show all expenses as<select class="inp" id="m-acct"></select></label>
       </div>
       <div class="mlist" id="m-list"></div>
       <div class="paper" id="m-paper" hidden><img alt="Monthly summary voucher"></div>
+      <div class="mreceipts" id="m-receipts"></div>
       <div class="err" id="m-err" role="alert"></div>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="btn-month-pdf">Download PDF</button><button class="btn ghost" id="btn-month-close">Close</button></div>
     </div>
@@ -1551,10 +1555,11 @@ function summaryVoucher(list){
   const m=$("f-month").value, t=$("m-type").value, T=TYPES[t]||TYPES.journal;
   const last=new Date(Date.UTC(+m.slice(0,4), +m.slice(5,7), 0)).toISOString().slice(0,10);
   const items=list.map((v,i)=>({v, n:i+1, cur:curOfV(v), rate:Number(v.rate)||1}));
+  const expAs = t==="receipt" ? "" : $("m-acct").value; // "" keeps each voucher's own account
   const groups=new Map();
   for(const it of items) for(const l of it.v.lines||[]){
-    const bank=isBankLine(it.v,l), k=l.side+"|"+(l.account||"")+"|"+(bank?"b":"i");
-    if(!groups.has(k)) groups.set(k,{side:l.side, account:l.account||"", bank, hkd:0, per:new Map()});
+    const bank=isBankLine(it.v,l), acct = !bank && expAs ? expAs : (l.account||""), k=l.side+"|"+acct+"|"+(bank?"b":"i");
+    if(!groups.has(k)) groups.set(k,{side:l.side, account:acct, bank, hkd:0, per:new Map()});
     const g=groups.get(k); g.hkd+=Number(l.hkd)||0;
     const e=g.per.get(it)||{amt:0,hkd:0}; e.amt+=Number(l.amount)||0; e.hkd+=Number(l.hkd)||0; g.per.set(it,e);
   }
@@ -1587,6 +1592,13 @@ function renderMonthPanel(){
   const keep=$("m-party").value;
   $("m-party").replaceChildren(new Option("All","") , ...parties.map(a=>new Option(a,a)));
   $("m-party").value = parties.includes(keep) ? keep : (parties.length===1 ? parties[0] : "");
+  $("m-acct-label").hidden = t==="receipt";
+  if(!$("m-acct").options.length){
+    const exp=accounts.filter(a=>!/A\/C$|^SCB|Petty Cash|Payable|Receivable|Sale|income/i.test(a));
+    $("m-acct").replaceChildren(...[...new Set(["Travelling", ...exp])].map(a=>new Option(a,a)), new Option("Keep each voucher's own account",""));
+    let saved=null; try{ saved=localStorage.getItem("mfp-month-acct"); }catch(e){}
+    $("m-acct").value = saved===null ? "Travelling" : saved;
+  }
   const p=$("m-party").value, shown=all.filter(v=>!p || partyOf(v)===p);
   const box=$("m-list"); box.replaceChildren();
   if(!shown.length){ box.textContent="No "+(TYPES[t]||{}).label+"s in this month."; }
@@ -1603,12 +1615,32 @@ function renderMonthPanel(){
 function drawMonthPreview(){
   const list=monthChosen(), pp=$("m-paper");
   $("m-err").textContent=""; $("btn-month-pdf").disabled=!list.length;
+  const rb=$("m-receipts"); rb.replaceChildren();
   if(!list.length){ pp.hidden=true; return; }
   pp.hidden=false; pp.querySelector("img").src=drawVoucher(summaryVoucher(list)).toDataURL("image/jpeg",0.9);
+  list.forEach((v,i)=>{
+    const docs=v.docs||[];
+    if(!docs.length){ const f=document.createElement("figure"); f.textContent=`(${i+1}) no receipt attached`; rb.append(f); }
+    docs.forEach(d=>{
+      const f=document.createElement("figure"), cap=document.createElement("figcaption");
+      cap.textContent=`(${i+1}) ${v.no||""} · ${money(curOfV(v), receiptAmount(v))}`;
+      if(d.kind==="pdf"){ const x=document.createElement("div"); x.textContent="PDF"; x.style.cssText="width:120px;height:160px;display:grid;place-items:center;border:1px solid var(--line);border-radius:4px"; f.append(x, cap); }
+      else { const img=new Image(); img.alt=`Receipt ${i+1}`; f.append(img, cap); docURL(d).then(u=>img.src=u).catch(()=>{ cap.textContent+=" · couldn't load"; }); }
+      rb.append(f);
+    });
+  });
 }
 function openMonthPanel(){
   mSel=new Set(monthCandidates().filter(v=>statusOf(v)==="approved").map(v=>v.id));
   $("month-panel").hidden=false; renderMonthPanel();
+}
+// A picture from a stored file, even when the browser can't read it directly from the file
+async function pictureOf(b){
+  try{ return await createImageBitmap(b); }
+  catch(e){
+    const u=URL.createObjectURL(b.type && b.type.startsWith("image/") ? b : new Blob([b],{type:"image/jpeg"}));
+    try{ const img=new Image(); img.src=u; await img.decode(); return img; } finally{ setTimeout(()=>URL.revokeObjectURL(u), 5000); }
+  }
 }
 async function buildMonthPDF(sv, list, onStep){
   if(!window.jspdf) await loadScript("lib/jspdf.umd.min.js");
@@ -1620,9 +1652,11 @@ async function buildMonthPDF(sv, list, onStep){
     if(!(v.docs||[]).length){ page(); doc.setFont("helvetica","normal"); doc.text("No receipt attached to this voucher.", 24, 50); continue; }
     for(const d of v.docs){
       onStep&&onStep(`Adding receipt ${i+1} of ${list.length}…`);
-      const src = d.kind==="pdf" ? await pdfToImages(await docBlob(d), 30) : [await docBlob(d)];
+      let src;
+      try{ src = d.kind==="pdf" ? await pdfToImages(await docBlob(d), 30) : [await docBlob(d)]; }
+      catch(e){ page(); doc.setFont("helvetica","normal"); doc.text("This receipt couldn't be loaded ("+(e.message||e.code||"error")+").", 24, 50); continue; }
       for(const b of src){
-        const bmp=await createImageBitmap(b);
+        const bmp=await pictureOf(b);
         const c=document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height; const cx=c.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,c.width,c.height); cx.drawImage(bmp,0,0);
         const top=40, k=Math.min(595.28/bmp.width, (841.89-top)/bmp.height), w=bmp.width*k, h=bmp.height*k;
         page(); doc.addImage(c.toDataURL("image/jpeg",0.85),"JPEG",(595.28-w)/2,top+(841.89-top-h)/2,w,h);
@@ -1635,6 +1669,7 @@ $("btn-month").onclick=()=>{ if($("month-panel").hidden) openMonthPanel(); else 
 $("btn-month-close").onclick=()=>{ $("month-panel").hidden=true; };
 $("m-type").onchange=()=>openMonthPanel();
 $("m-party").onchange=()=>renderMonthPanel();
+$("m-acct").onchange=()=>{ lsSet("mfp-month-acct", $("m-acct").value); drawMonthPreview(); };
 $("f-month").addEventListener("input", ()=>{ if(!$("month-panel").hidden) openMonthPanel(); });
 $("btn-month-pdf").onclick=async()=>{
   const b=$("btn-month-pdf"), list=monthChosen(); if(!list.length) return;
