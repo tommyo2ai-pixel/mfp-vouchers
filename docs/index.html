@@ -12,9 +12,10 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>MFP Vouchers</title>
-<script src="config.js?v=4"></script>
+<script>window.MFP_VERSION="2026.12.08-1421";</script>
+<script src="config.js?v=2026.12.08-1421"></script>
 <script src="lib/supabase.js"></script>
-<script src="shim.js?v=4"></script>
+<script src="shim.js?v=2026.12.08-1421"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -58,6 +59,8 @@ button{cursor:pointer}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.update-bar{margin-top:14px;padding:10px 12px;border-radius:var(--r);background:var(--accent);color:var(--accent-ink,#fff);display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:.92rem}
+.update-bar .btn{background:#fff;color:var(--accent);border-color:#fff}
 .banner{margin-top:14px;padding:10px 12px;border-radius:var(--r);background:var(--soft);font-size:.9rem}
 .banner.bad{color:var(--bad)}
 
@@ -210,6 +213,7 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
   </header>
 
   <div class="banner" id="banner" hidden></div>
+  <div class="update-bar" id="update-bar" hidden><span>A new version of MFP Vouchers is ready.</span><button class="btn primary small" id="btn-update" type="button">Update now</button></div>
 
   <!-- LIST -->
   <section id="view-list">
@@ -1960,6 +1964,30 @@ $("s-wipe").onclick=async ()=>{
   try{ await mfpServer.api("/api/admin/reset",{method:"POST"}); toast("All vouchers deleted. Post to the ledger to clear the sheet."); setTimeout(()=>location.reload(),800); }
   catch(e){ m.textContent="Couldn't delete: "+e.message; b.disabled=false; }
 };
+
+// ---------- updates: the app checks for a newer version and updates itself in place ----------
+// Each release sets window.MFP_VERSION here and in version.json (tools/bump-version.sh does both).
+let updateTo=null;
+async function checkForUpdate(manual){
+  try{
+    const r=await fetch("version.json?t="+Date.now(), {cache:"no-store"});
+    const latest=(await r.json()).version;
+    if(latest && latest!==window.MFP_VERSION){ updateTo=latest; $("update-bar").hidden=false; if(manual) toast("New version "+latest+" is ready: tap Update now"); }
+    else if(manual) toast("You have the latest version ("+window.MFP_VERSION+")");
+  }catch(e){ if(manual) toast("Couldn't check for updates. Check your internet connection."); }
+}
+async function applyUpdate(){
+  const b=$("btn-update"); b.disabled=true; b.textContent="Updating…";
+  // fetch the new files past the phone's saved copies, then reopen the app on them
+  const v=updateTo||Date.now();
+  await Promise.all(["./","index.html","config.js?v=2026.12.08-1421"+v,"shim.js?v=2026.12.08-1421"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
+  const u=new URL(location.href); u.searchParams.set("v", v); location.replace(u.toString());
+}
+window.mfpCheckUpdate = checkForUpdate;
+$("btn-update").onclick=applyUpdate;
+checkForUpdate(false);
+setInterval(()=>{ if(document.visibilityState==="visible") checkForUpdate(false); }, 10*60e3);
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") checkForUpdate(false); });
 </script>
 
 </html>

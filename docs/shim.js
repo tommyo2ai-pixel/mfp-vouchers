@@ -98,7 +98,10 @@
     out.onclick = async () => { await sb.auth.signOut().catch(()=>{}); location.reload(); };
     const pw = document.createElement("button"); pw.className = "mfp-signout"; pw.type = "button";
     pw.textContent = "Change password"; pw.onclick = showChangePassword;
-    chip.after(out, pw);
+    const up = document.createElement("button"); up.className = "mfp-signout"; up.type = "button";
+    up.textContent = "Check for updates"; up.title = "Version " + (window.MFP_VERSION || "?");
+    up.onclick = () => window.mfpCheckUpdate && window.mfpCheckUpdate(true);
+    chip.after(out, pw, up);
   }
   loadMe().then(u => { if(u){ me = u; resolveReady(); onBody().then(() => setTimeout(markUser, 0)); } else showLogin(); })
           .catch(() => showLogin());
