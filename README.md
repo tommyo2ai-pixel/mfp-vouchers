@@ -28,8 +28,8 @@ Accountant → **Monthly summary** (next to Export CSV): choose the month, the v
 ## Changing the app
 
 1. Edit `docs/index.html` (or `docs/shim.js`).
-2. Commit and push to `main`.
-3. GitHub Pages updates the live app in about a minute. Reload the page (on iPhone: close the app and open it again).
+2. Run `bash tools/bump-version.sh` before committing, so the app knows there is a new version, then commit and push to `main`.
+3. GitHub Pages updates the live app in about a minute. Open apps show **A new version is ready — Update now**; tap it (or **Check for updates** next to Sign out).
 
 Database changes go in `supabase/schema.sql` and are applied to the Supabase project.
 
