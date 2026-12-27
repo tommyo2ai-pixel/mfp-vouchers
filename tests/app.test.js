@@ -135,6 +135,23 @@ for(const [label, chequeNo, fromAI, expected] of [
   assert.equal(await page.value("#v-bkdesc"), expected);
 });
 
+scenario("an odd date needs a second tap to save and to approve", async (site, open) => {
+  site.seed("vouchers/v1", { ...PAYMENT, no:"PV1812001", date:"2018-12-26", total:120, rate:1, docs:[], updatedAt:1 });
+  const page = await open("accountant");
+  await page.fill("#f-month", "2018-12");
+  await onFrontPage(page);
+  await page.click("#list .row");
+  await page.click("#detail [data-a=approve]");
+  await page.waitFor(`/Check the date: 26 December 2018/.test(document.getElementById("d-err").textContent)`, "the date warning");
+  assert.equal(site.list("approved").length, 0);
+  await page.click("#detail [data-a=edit]");
+  await page.click("#btn-save");
+  await page.waitFor(`/Check the date/.test(document.getElementById("form-err").textContent)`, "the date warning on saving");
+  assert.equal(await page.visible("#view-detail"), false, "not saved yet");
+  await page.click("#btn-save");
+  await page.waitFor(`!document.getElementById("view-detail").hidden`, "saved on the second tap");
+});
+
 scenario("a journal gets its paid-by credit when the AI leaves it out", async (site, open) => {
   site.seed("vouchers/old", { type:"journal", no:"JV2611001", date:"2026-11-02", payTo:"Ferda 代付", currency:"HKD", rate:1, docs:[], createdAt:5, updatedAt:5,
     lines:[L("Dr","Travelling",10), L("Cr","Ferda A/C",10)] });

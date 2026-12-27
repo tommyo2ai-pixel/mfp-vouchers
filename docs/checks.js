@@ -13,6 +13,14 @@
   const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "") && !isNaN(Date.parse(d + "T00:00:00Z")) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
   const nameKey = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 
+  // A date far from the day the voucher was entered is often a misread: "18/12/26" taken as 26 December 2018.
+  const hkDay = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
+  function oddDate(date, entered){
+    if(!validDate(date) || !(entered > 0)) return "";
+    const days = (Date.parse(date) - Date.parse(hkDay(entered))) / 86400000;
+    return days < -180 ? "more than 6 months before" : days > 31 ? "more than a month after" : "";
+  }
+
   // The parts of a voucher that reach the books or the printout.
   const content = v => JSON.stringify([v.type, v.no || "", v.date || "", v.payTo || "", curOf(v), Number(v.rate) || 1, v.chequeNo || "",
     linesOf(v).map(l => [l.side, l.account || "", l.description || "", cents(l.amount || 0), cents(l.hkd || 0)]),
@@ -73,7 +81,9 @@
     const all = [...vouchers.map(v => ({ v, deleted:false })),
       ...Object.entries(approvals).filter(([id]) => !live.has(id)).map(([id, a]) => ({ v:{ ...a, id }, deleted:true }))];
     // a voucher without a proper date belongs to no month, so every month reports it
-    const inMonth = r => !validDate(r.v.date) || r.v.date.startsWith(month);
+    // one with an odd date is also reported in the month it was entered, or nobody would see it
+    const odd = r => oddDate(r.v.date, Number(r.v.createdAt));
+    const inMonth = r => !validDate(r.v.date) || r.v.date.startsWith(month) || (!!odd(r) && hkDay(Number(r.v.createdAt)).startsWith(month));
     const mine = all.filter(inMonth);
     const out = [];
     const add = (level, r, message, no) => out.push({ level, no: no || r.v.no || "No number", id: r.v.id, deleted: r.deleted, message });
@@ -85,6 +95,7 @@
       // missing things
       if(!v.no) err(r, "The voucher number is missing.");
       if(!v.date) err(r, "The date is missing."); else if(!validDate(v.date)) err(r, `The date "${v.date}" is not a real date.`);
+      if(odd(r)) warn(r, `The date ${v.date} is ${odd(r)} the day it was entered (${hkDay(Number(v.createdAt))}). Check the receipt.`);
       if(!lines.length || lines.some(l => !String(l.account || "").trim())) err(r, "An account is missing.");
       if(!lines.length || lines.some(l => !(Number(l.amount) > 0))) err(r, "An amount is missing or zero.");
       if(!(v.docs || []).length) err(r, "No receipt or supporting document is attached.");
@@ -185,6 +196,6 @@
     return out.sort((a, b) => (a.level === "Error" ? 0 : 1) - (b.level === "Error" ? 0 : 1) || a.no.localeCompare(b.no));
   }
 
-  const api = { check, statusOf };
+  const api = { check, statusOf, oddDate };
   if(typeof module !== "undefined" && module.exports) module.exports = api; else root.MFPChecks = api;
 })(this);

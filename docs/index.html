@@ -12,11 +12,11 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>MFP Vouchers</title>
-<script>window.MFP_VERSION="2026.12.27-1417";</script>
-<script src="config.js?v=2026.12.27-1417"></script>
+<script>window.MFP_VERSION="2026.12.27-2103";</script>
+<script src="config.js?v=2026.12.27-2103"></script>
 <script src="lib/supabase.js"></script>
-<script src="checks.js?v=2026.12.27-1417"></script>
-<script src="shim.js?v=2026.12.27-1417"></script>
+<script src="checks.js?v=2026.12.27-2103"></script>
+<script src="shim.js?v=2026.12.27-2103"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -1200,6 +1200,7 @@ How MFP writes transfer vouchers (money moved between MFP's own accounts, e.g. a
 For a receipt, payTo is who paid MFP. Put the description on the bank (Dr) line.
 Pay To is the short name MFP uses for the payee (company name without "Limited"/"Joint Stock Company", "HKSAR" for the government, a person's name).
 The voucher date is the payment date: the cheque date (Hong Kong cheques are written DD-MM-YYYY), the bank's value date, or the remittance date.
+Dates on these documents are written day first: 18/12/26 means 18 December 2026 ("2026-12-18"), never 26 December 2018.
 
 Reply with ONLY a JSON object:
 {"type":"payment|receipt|journal|transfer","transfer":{"fromAccount":"","toAccount":"","fromAmount":0,"toAmount":0} (only for a transfer, amounts in each account's own currency),"date":"YYYY-MM-DD or \\"\\"","payTo":"","accountNo":"payee account no. if the voucher needs it, else \\"\\"","chequeNo":"MFP cheque number or \\"\\"","currency":"${[...$("v-cur").options].map(o=>o.value).join("|")}","lines":[{"side":"Dr|Cr","account":"","description":"","amount":123.45}],"notes":"one short sentence about anything unclear, or \\"\\""}
@@ -1376,6 +1377,13 @@ function parseText(text){
 }
 
 // ---------- saving ----------
+// Why a date looks wrong, or "". (window.MFP_TODAY is only set by the tests, so they don't age.)
+function dateDoubt(date, entered){
+  const why=MFPChecks.oddDate(date, window.MFP_TODAY ? Date.parse(window.MFP_TODAY) : Number(entered)||Date.now());
+  if(!why) return "";
+  const long=new Date(date+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+  return `Check the date: ${long} is ${why} ${entered?"the day it was entered":"today"}.`;
+}
 function nextNo(type, date){
   const d=(date||todayStr()); const p=TYPES[type].prefix+d.slice(2,4)+d.slice(5,7); let max=0;
   for(const v of vouchers) if(v.no && v.no.startsWith(p) && v.no.length===p.length+3){ const n=parseInt(v.no.slice(p.length),10); if(n>max) max=n; }
@@ -1397,6 +1405,9 @@ $("form").onsubmit = async e=>{
     lines, notes:$("v-notes").value.trim(), updatedAt:Date.now()
   };
   if(!data.date) return err.textContent="Enter the date.";
+  // an odd date is allowed, but only on a second tap
+  const doubt=dateDoubt(data.date, vouchers.find(v=>v.id===form.id)?.createdAt);
+  if(doubt && form.dateOk!==data.date){ form.dateOk=data.date; return err.textContent=`${doubt} If the receipt really says this, tap ${$("btn-save").textContent} again.`; }
   if(!data.no && role!=="staff") return err.textContent="Enter the voucher number.";
   if(data.no && vouchers.some(v=>v.no===data.no && v.id!==form.id)) return err.textContent=`${data.no} is already used. Change the voucher number.`;
   if(xr){
@@ -1777,6 +1788,7 @@ function showDetail(id){
   box.querySelector('[data-a="pdf"]').hidden = role==="staff" && stt!=="approved";
   edb.hidden = role==="viewer";
   confirmDel=false;
+  let dateOk=false;
   box.querySelector(".actions").onclick=async e=>{
     const b=e.target.closest("[data-a]"); const a=b?.dataset.a; if(!a) return; const derr=$("d-err"); derr.textContent="";
     try{
@@ -1798,6 +1810,8 @@ function showDetail(id){
         else {
           const needBank = (v.type==="payment"||v.type==="receipt") && v.lines.some(l=>l.side===(v.type==="receipt"?"Dr":"Cr") && !l.deduct && !l.account);
           if(!v.no || needBank){ derr.textContent = "Tap Edit to add "+[!v.no?"the voucher number":"", needBank?(v.type==="receipt"?"the account it was received into":"the Paid from account"):""].filter(Boolean).join(" and ")+", save, then approve."; return; }
+          const doubt=dateDoubt(v.date, v.createdAt);
+          if(doubt && !dateOk){ dateOk=true; derr.textContent=`${doubt} If the receipt really says this, tap ${b.textContent} again.`; return; }
           await db.doc("approved/"+v.id).set(snapshotOf(v)); toast("Approved "+v.no);
         }
       }
@@ -2019,7 +2033,7 @@ async function applyUpdate(){
   const b=$("btn-update"); b.disabled=true; b.textContent="Updating…";
   // fetch the new files past the phone's saved copies, then reopen the app on them
   const v=updateTo||Date.now();
-  await Promise.all(["./","index.html","config.js?v=2026.12.27-1417"+v,"shim.js?v=2026.12.27-1417"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
+  await Promise.all(["./","index.html","config.js?v=2026.12.27-2103"+v,"shim.js?v=2026.12.27-2103"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
   const u=new URL(location.href); u.searchParams.set("v", v); location.replace(u.toString());
 }
 window.mfpCheckUpdate = checkForUpdate;

@@ -39,7 +39,7 @@ async function launch(){
     const s = SIZES[size];
     await cmd("Emulation.setDeviceMetricsOverride", { width:s.width, height:s.height, mobile:s.mobile, deviceScaleFactor:1 });
     // keep downloaded files in the page, so a test can look inside them
-    await cmd("Page.addScriptToEvaluateOnNewDocument", { source:`window.__downloads=[]; const click=HTMLAnchorElement.prototype.click;
+    await cmd("Page.addScriptToEvaluateOnNewDocument", { source:`window.MFP_TODAY="2026-12-27"; window.__downloads=[]; const click=HTMLAnchorElement.prototype.click;
       HTMLAnchorElement.prototype.click=function(){ if(this.download) window.__downloads.push({name:this.download, href:this.href}); else click.call(this); };` });
 
     const page = {

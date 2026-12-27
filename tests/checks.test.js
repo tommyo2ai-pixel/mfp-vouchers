@@ -153,3 +153,12 @@ test("checking changes nothing", () => {
   run(list, { approvals });
   assert.equal(JSON.stringify([list, approvals, ledger]), before);
 });
+
+test("a date far from the day it was entered is warned about, in the month it was entered", () => {
+  const entered = Date.parse("2026-12-20T12:00:00+08:00");
+  const swapped = voucher({ type:"journal", no:"JV1812001", date:"2018-12-26", createdAt:entered, lines:[L("Dr","Travelling",10), L("Cr","Tommy A/C",10)] });
+  assertHas(run([swapped]), "Warning", /2018-12-26 is more than 6 months before the day it was entered \(2026-12-20\)/);
+  assertHas(run([voucher({ date:"2027-03-01", no:"PV2703001", createdAt:entered })]), "Warning", /more than a month after/);
+  assertClean(run([voucher({ createdAt:entered })]));
+  assertClean(run([voucher({ date:"2026-10-05", no:"PV2610001", createdAt:entered })])); // a late receipt is normal
+});
