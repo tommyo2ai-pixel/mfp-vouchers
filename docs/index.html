@@ -12,11 +12,11 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>MFP Vouchers</title>
-<script>window.MFP_VERSION="2026.12.27-1358";</script>
-<script src="config.js?v=2026.12.27-1358"></script>
+<script>window.MFP_VERSION="2026.12.27-1417";</script>
+<script src="config.js?v=2026.12.27-1417"></script>
 <script src="lib/supabase.js"></script>
-<script src="checks.js?v=2026.12.27-1358"></script>
-<script src="shim.js?v=2026.12.27-1358"></script>
+<script src="checks.js?v=2026.12.27-1417"></script>
+<script src="shim.js?v=2026.12.27-1417"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -386,6 +386,7 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
           <span class="hint">One-time setup: 1) tap <b>Copy setup code</b>; 2) in the ledger sheet open Extensions → Apps Script, delete what's there, paste, and save; 3) Deploy → New deployment → type Web app, Execute as <b>Me</b>, Who has access <b>Anyone</b> → Deploy, allow access; 4) paste the Web app link here and save settings.</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn small" id="s-copy-script">Copy setup code</button><button type="button" class="btn small" id="s-test-script">Test connection</button><span class="hint" id="s-script-msg"></span></div></div>
         <div class="field"><label for="s-accounts">Full account list (for the accountant's Dr/Cr entry)</label><textarea class="inp" id="s-accounts" rows="10"></textarea></div>
+        <div class="field"><label for="s-bank">MFP's bank account numbers (helps read photos)</label><textarea class="inp" id="s-bank" rows="3" placeholder="One per line, e.g. SCB C/A = account number"></textarea><span class="hint">Kept with your settings, which only signed-in people can read. Never written into the app's public code.</span></div>
         <div class="err" id="s-err" role="alert"></div>
         <div class="actions"><button type="button" class="btn ghost" id="s-reset">Restore defaults</button><button type="submit" class="btn primary">Save settings</button></div>
         <div class="field" style="border-top:1px solid var(--line);padding-top:14px;margin-top:6px"><label>Start over</label>
@@ -501,6 +502,7 @@ const booted = (async ()=>{
   db.doc("settings/config").onSnapshot(s=>{
     const d=s.data && s.data();
     if(d) for(const k of Object.keys(DEFAULT_CONFIG)) if(Array.isArray(d[k]) && d[k].length) config[k]=d[k];
+    if(d && typeof d.bankNotes==="string") config.bankNotes=d.bankNotes;
     fillDepts();
     if(form && !$("view-form").hidden) renderLines();
     if(!$("view-settings").hidden) fillSettings();
@@ -1173,7 +1175,7 @@ The user started a ${TYPES[form.type].label}; set "type" to what the documents a
 
 MFP's books:
 - Bank: Shanghai Commercial Bank (SCB). HKD current account "SCB C/A" (cheques numbered like 107374). USD savings account "SCB USD S/A".
-- Payments are usually booked to one of these (staff's choice = account): ${config.spendTypes.map(e=>e.label+" = "+e.account).join("; ")}.
+${config.bankNotes ? "- MFP's own bank account numbers: "+config.bankNotes.replace(/\s*\n\s*/g,"; ")+"\n" : ""}- Payments are usually booked to one of these (staff's choice = account): ${config.spendTypes.map(e=>e.label+" = "+e.account).join("; ")}.
 - Paid from (choice = account): ${config.payFrom.map(e=>e.label+" = "+e.account).join("; ")}.
 - Receipts: ${config.receiveTypes.map(e=>e.label+" = "+e.account).join("; ")}; received into: ${config.receiveInto.map(e=>e.label+" = "+e.account).join("; ")}.
 - Full account list (use exactly these names): ${accounts.join("; ")}. If unsure which account an item belongs to, use "Suspense".
@@ -1840,6 +1842,7 @@ function fillSettings(c=config, accs=accounts){
   $("s-spend").value=toLines(c.spendTypes); $("s-payfrom").value=toLines(c.payFrom);
   $("s-paidby").value=toLines(c.paidBy||DEFAULT_CONFIG.paidBy); $("s-recv").value=toLines(c.receiveTypes); $("s-into").value=toLines(c.receiveInto);
   $("s-accounts").value=accs.join("\n"); $("s-err").textContent="";
+  if(c!==DEFAULT_CONFIG) $("s-bank").value=c.bankNotes||""; // "Restore defaults" keeps them
 }
 $("s-reset").onclick=()=>fillSettings(DEFAULT_CONFIG, DEFAULT_ACCOUNTS);
 function parseChoices(id, name){
@@ -1860,6 +1863,7 @@ $("settings-form").onsubmit=async e=>{
         spendTypes:parseChoices("s-spend","Paid for"), payFrom:parseChoices("s-payfrom","Paid from"),
         paidBy:parseChoices("s-paidby","Paid on the company's behalf by"), receiveTypes:parseChoices("s-recv","Received for"), receiveInto:parseChoices("s-into","Received into") };
   }catch(m){ return err.textContent=String(m); }
+  c.bankNotes=$("s-bank").value.trim();
   let accs=[...new Set($("s-accounts").value.split("\n").map(x=>x.trim()).filter(Boolean))];
   for(const k of ["spendTypes","payFrom","paidBy","receiveTypes","receiveInto"]) for(const e2 of c[k]) if(!accs.includes(e2.account)) accs.push(e2.account);
   const ledgerInput=$("s-ledger").value;
@@ -2015,7 +2019,7 @@ async function applyUpdate(){
   const b=$("btn-update"); b.disabled=true; b.textContent="Updating…";
   // fetch the new files past the phone's saved copies, then reopen the app on them
   const v=updateTo||Date.now();
-  await Promise.all(["./","index.html","config.js?v=2026.12.27-1358"+v,"shim.js?v=2026.12.27-1358"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
+  await Promise.all(["./","index.html","config.js?v=2026.12.27-1417"+v,"shim.js?v=2026.12.27-1417"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
   const u=new URL(location.href); u.searchParams.set("v", v); location.replace(u.toString());
 }
 window.mfpCheckUpdate = checkForUpdate;
