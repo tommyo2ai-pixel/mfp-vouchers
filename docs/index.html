@@ -12,10 +12,11 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>MFP Vouchers</title>
-<script>window.MFP_VERSION="2026.12.08-2229";</script>
-<script src="config.js?v=2026.12.08-2229"></script>
+<script>window.MFP_VERSION="2026.12.27-1358";</script>
+<script src="config.js?v=2026.12.27-1358"></script>
 <script src="lib/supabase.js"></script>
-<script src="shim.js?v=2026.12.08-2229"></script>
+<script src="checks.js?v=2026.12.27-1358"></script>
+<script src="shim.js?v=2026.12.27-1358"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -80,6 +81,10 @@ button{cursor:pointer}
 .mlist{display:grid;gap:2px;margin:6px 0 10px;max-height:260px;overflow:auto;border-top:1px solid var(--line);padding-top:6px}
 .mlist label{display:flex;gap:8px;align-items:baseline;font-size:.88rem;padding:4px 0;cursor:pointer}.mlist .amt{margin-left:auto;font-family:var(--f-mono,monospace);white-space:nowrap}
 .mlist .st{color:var(--warn,#9A6700);font-size:.78rem}
+.clist{display:grid;gap:6px;margin:8px 0 10px;max-height:60vh;overflow:auto}
+.clist button{display:grid;gap:2px;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:var(--r);padding:8px 10px;font-size:.88rem}
+.clist button.error{border-left-color:var(--bad)}
+.clist b{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--warn)} .clist button.error b{color:var(--bad)}
 #m-paper img{width:100%;max-width:520px;border:1px solid var(--line);background:#fff}
 .mreceipts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.mreceipts figure{margin:0;width:120px;font-size:.75rem;color:var(--muted)}
 .mreceipts img{width:120px;height:160px;object-fit:cover;border:1px solid var(--line);border-radius:4px;background:#fff;display:block}
@@ -236,6 +241,7 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
       <button class="btn primary" id="btn-post">Post to ledger</button>
       <button class="btn" id="btn-export">Export CSV</button>
       <button class="btn" id="btn-month">Monthly summary</button>
+      <button class="btn" id="btn-check">Month-end check</button>
     </div>
     <div class="ledgerbar" id="ledgerbar"><span id="ledger-status">General ledger: not linked yet. Add the Google Sheet link in Settings.</span> <a id="ledger-link" href="#" target="_blank" rel="noopener" hidden>Open ledger</a></div>
     <div class="ledger-confirm" id="ledger-confirm" hidden>
@@ -254,6 +260,11 @@ input.inp[readonly]{background:var(--soft);color:var(--ink);cursor:default}
       <div class="mreceipts" id="m-receipts"></div>
       <div class="err" id="m-err" role="alert"></div>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="btn-month-pdf">Download PDF</button><button class="btn ghost" id="btn-month-close">Close</button></div>
+    </div>
+    <div class="ledger-confirm" id="check-panel" hidden>
+      <p><b>Month-end check</b> · <span id="c-summary"></span></p>
+      <div class="clist" id="c-list"></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn ghost" id="btn-check-close">Close</button></div>
     </div>
     <div class="list" id="list"></div>
     <div class="empty" id="empty">
@@ -513,14 +524,11 @@ async function detectRole(){
 function applyRoleUI(){
   const acc = role==="accountant";
   $("role-chip").hidden=false; $("role-chip").textContent = acc ? "Accountant" : role==="staff" ? "Staff" : "View only";
-  for(const id of ["tab-settings","btn-post","btn-export","btn-month","ledgerbar"]) $(id).hidden=!acc;
+  for(const id of ["tab-settings","btn-post","btn-export","btn-month","btn-check","ledgerbar"]) $(id).hidden=!acc;
   $("tab-new").hidden = role==="viewer";
 }
 const STATUS_LABEL = {draft:"Awaiting approval", changed:"Changed after approval", approved:"Approved", deleted:"Deleted after approval"};
-function statusOf(v){
-  const a=approvals[v.id]; if(!a) return "draft";
-  return (Number(v.updatedAt)||0) > (Number(a.voucherUpdatedAt)||0) ? "changed" : "approved";
-}
+const statusOf = v => MFPChecks.statusOf(v, approvals[v.id]);
 function snapshotOf(v){
   const keep=["type","no","date","payTo","accountNo","chequeNo","department","currency","rate","lines","total","fxNote","xfer","docs","notes","preparedBy"];
   const snap={}; for(const k of keep) if(v[k]!==undefined) snap[k]=v[k];
@@ -609,6 +617,7 @@ function render(){
   const empty=$("empty");
   empty.hidden = loaded && list.children.length>0;
   empty.querySelector("strong").textContent = !loaded ? "Opening the voucher book…" : (mv.length ? "No vouchers match this filter" : "No vouchers this month yet");
+  if(!$("check-panel").hidden) renderCheckPanel();
 }
 
 // ---------- form ----------
@@ -1696,6 +1705,24 @@ $("btn-month-pdf").onclick=async()=>{
   finally{ b.disabled=false; b.textContent="Download PDF"; }
 };
 
+// ---------- month-end check (accountant): the rules are in checks.js; it only reports ----------
+function renderCheckPanel(){
+  const m=$("f-month").value, sum=$("c-summary"), box=$("c-list"); box.replaceChildren();
+  if(!m){ sum.textContent="Choose a month above."; return; }
+  if(!loaded || !approvalsLoaded){ sum.textContent="Still loading the vouchers…"; return; }
+  const found=MFPChecks.check({month:m, vouchers, approvals, ledger});
+  const errors=found.filter(f=>f.level==="Error").length, warnings=found.length-errors;
+  sum.textContent = `${MONTHS[+m.slice(5)-1]} ${m.slice(0,4)}: ` + (found.length ? `${errors} error${errors===1?"":"s"}, ${warnings} warning${warnings===1?"":"s"}. Tap one to open the voucher.` : "no problems found.");
+  for(const f of found){
+    const b=document.createElement("button"); b.type="button"; b.className=f.level.toLowerCase();
+    const h=document.createElement("b"); h.textContent=f.level+" · "+f.no;
+    const t=document.createElement("span"); t.textContent=f.message;
+    b.append(h,t); b.onclick=()=>f.deleted ? showDeleted(f.id) : showDetail(f.id); box.append(b);
+  }
+}
+$("btn-check").onclick=()=>{ const p=$("check-panel"); p.hidden=!p.hidden; if(!p.hidden && role==="accountant") renderCheckPanel(); };
+$("btn-check-close").onclick=()=>{ $("check-panel").hidden=true; };
+
 // ---------- detail ----------
 function showDetail(id){
   const v=vouchers.find(x=>x.id===id); currentDetail=id;
@@ -1988,7 +2015,7 @@ async function applyUpdate(){
   const b=$("btn-update"); b.disabled=true; b.textContent="Updating…";
   // fetch the new files past the phone's saved copies, then reopen the app on them
   const v=updateTo||Date.now();
-  await Promise.all(["./","index.html","config.js?v=2026.12.08-2229"+v,"shim.js?v=2026.12.08-2229"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
+  await Promise.all(["./","index.html","config.js?v=2026.12.27-1358"+v,"shim.js?v=2026.12.27-1358"+v,"manifest.webmanifest"].map(u=>fetch(u,{cache:"reload"}).catch(()=>{})));
   const u=new URL(location.href); u.searchParams.set("v", v); location.replace(u.toString());
 }
 window.mfpCheckUpdate = checkForUpdate;
