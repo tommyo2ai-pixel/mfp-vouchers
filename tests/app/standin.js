@@ -20,7 +20,7 @@ async function start(){
     if(secret !== "stand-in-secret") return { error:"wrong secret" };
     s.calls.push(tool);
     const range = input.range || "";
-    if(tool === "get_values" && range.startsWith("Settings!A12")) return { payload:{ values:[["USD", 7.84], ["RMB", 1.08]] } };
+    if(tool === "get_values" && range.startsWith("Settings!A12")) return { payload:{ values: state.sheetRates || [["USD", 7.84], ["RMB", 1.08]] } };
     if(tool === "get_values" && range === "Journal!B:B") return { payload:{ values:[["Voucher"], ...s.journal.map(r => [r[1]])] } };
     if(tool === "update_values" && range.startsWith("Journal!A2")){ input.values.forEach((r, i) => s.journal[i] = r); return { payload:{} }; }
     if(tool === "update_values" && range === "Settings!B8"){ s.status = input.values[0][0]; return { payload:{} }; }
@@ -48,6 +48,13 @@ async function start(){
     if(q.table === "ai_jobs"){
       if(q.op === "insert"){
         const job = { id:"job" + (state.jobs.length + 1), prompt:q.values.prompt, images:q.values.images.length, status:"done", result:state.aiAnswer };
+        // the photo test plugs in the real local model here
+        if(state.ai){
+          Object.assign(job, { status:"pending", result:null });
+          Promise.resolve().then(() => state.ai(q.values.prompt, q.values.images)).then(
+            result => Object.assign(job, { status:"done", result }),
+            e => Object.assign(job, { status:"failed", error_code:e.code || "upstream_error", error:e.message }));
+        }
         state.jobs.push(job); return answer([{ id:job.id }]);
       }
       if(q.op === "update") return answer([]);
