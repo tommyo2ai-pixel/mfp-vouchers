@@ -31,11 +31,11 @@ async function start(){
       body{font:15px system-ui;margin:0;display:grid;grid-template-columns:1fr 380px;height:100vh}
       .p{overflow:auto;background:#ddd;padding:10px}.p img{max-width:100%;display:block;margin-bottom:10px}iframe{width:100%;height:95vh;border:0}
       form{overflow:auto;padding:16px}label{display:block;margin:8px 0}input,select{display:block;width:100%;font:inherit;padding:6px;box-sizing:border-box}
-      button{font:600 16px system-ui;padding:10px 16px;margin:8px 8px 0 0}small{color:#666}a.n{margin-right:14px}</style>
+      button{font:600 16px system-ui;padding:10px 16px;margin:8px 8px 0 0}small{color:#666}.done{background:#d9f2df;padding:10px;border-radius:6px}a.n{margin-right:14px}</style>
       <div class="p">${docs}</div>
       <form method="post" action="/${secret}/save?i=${i}">
         <p><b>${esc(v.no)}</b> · ${i + 1} of ${picked.length} · ${done} confirmed ${answers[v.id] ? "· <b>this one is confirmed</b>" : ""}</p>
-        <p>Compare with the receipt. Fix anything that is wrong, then confirm.</p>
+        ${done === picked.length ? `<p class="done"><b>All done: all ${picked.length} are confirmed.</b> Press Control-C in Terminal, then run: node tests/photo/score.js</p>` : "<p>Compare with the receipt. Fix anything that is wrong, then confirm.</p>"}
         <label>Voucher type<select name="type">${["payment","receipt","journal","transfer"].map(t => `<option${t === a.type ? " selected" : ""}>${t}</option>`).join("")}</select></label>
         ${input("date", "Date", "date")}${input("currency", "Currency")}${input("total", "Total amount", "number")}${input("payee", "Payee / received from")}
         <label>Expense account (for two, write: A + B)<input name="account" list="acc" value="${esc(a.account)}"></label><datalist id="acc">${accounts.map(x => `<option value="${esc(x)}">`).join("")}</datalist>

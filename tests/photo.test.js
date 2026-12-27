@@ -93,10 +93,13 @@ test("the review page saves only what you confirm", async () => {
   assert.deepEqual(readJSON(file("answers.json"), {}), {});
   assert.match(await (await fetch(review.url)).text(), /Sample Stationery/);
   await fetch(review.url + "save?i=0", { method:"POST", redirect:"manual", body:new URLSearchParams({ do:"confirm", date:"2026-12-05", currency:"hkd", total:"120", payee:"Fixed Name", type:"payment", account:"Office Expenses" }) });
+  assert.doesNotMatch(await (await fetch(review.url)).text(), /All done/);
+  await fetch(review.url + "save?i=1", { method:"POST", redirect:"manual", body:new URLSearchParams({ do:"confirm", date:"2026-12-05", currency:"HKD", total:"120", payee:"x", type:"payment", account:"Office Expenses" }) });
+  assert.match(await (await fetch(review.url + "?i=1")).text(), /All done: all 2 are confirmed/);
   assert.equal((await fetch(new URL("/wrong/", review.url))).status, 403);
   review.close();
   const saved = readJSON(file("answers.json"));
-  assert.equal(Object.keys(saved).length, 1);
+  assert.equal(Object.keys(saved).length, 2);
   assert.equal(Object.values(saved)[0].payee, "Fixed Name");
 });
 

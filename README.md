@@ -33,6 +33,56 @@ Accountant → **Monthly summary** (next to Export CSV): choose the month, the v
 
 Database changes go in `supabase/schema.sql` and are applied to the Supabase project.
 
+## Testing
+
+Run these on the Mac mini, in Terminal. First go to the project folder:
+
+```
+cd ~/work/mfp-vouchers
+```
+
+### Quick tests
+
+```
+bash tools/test.sh
+```
+
+Open Docker first. This uses only made-up data: it never touches your real vouchers or your Google Sheet. The last line says `ALL GOOD` or `SOMETHING FAILED`. Just above it, one `✖` note marked `KNOWN GAP` is expected (`todo 1`): a staff login that bypasses the app could set *Paid from* on a payment.
+
+It checks:
+
+- **Accounting checks** (the rules behind the Month-end check button).
+- **The app**, in a hidden Chrome at phone and computer size: what staff may do, approving, posting, the monthly summary, updating.
+- **Database rules** in `supabase/schema.sql`, on a temporary practice database.
+- **The photo test's own tools.**
+
+### Photo reading test
+
+```
+bash tools/test-photos.sh
+```
+
+Open Ollama first. It reads your confirmed receipts one at a time and scores date, currency, total amount, payee, voucher type and expense account. Receipts stay on this Mac. To try another model, add its name: `bash tools/test-photos.sh mfp-qwen`.
+
+Only needed to build the answers again, for example after you have more payments:
+
+1. `node tests/photo/export.js` asks for the accountant login and saves approved vouchers and receipts.
+2. `node tests/photo/review.js` opens a page to confirm up to 30 of them. Press Control-C when finished. Answers you already confirmed are kept.
+
+Everything real is kept in `tests/private/`, which is never uploaded to GitHub. Past scores are in `tests/private/results/`.
+
+### What the tests do not cover
+
+- **Real devices:** no real iPhone or Android, no camera, and no Safari.
+- **The live services:** Supabase, the Google Sheet, its script (`docs/apps-script.gs`) and the logins are replaced by stand-ins. A change made only on the live database or the sheet will not be noticed.
+- **The live reader program:** whether it is running, and how it picks up jobs.
+- **The phone's backup text reader**, used when the Mac mini is off.
+- **Your real books:** nothing compares them with receipts, bank statements or the Google Sheet. The Month-end check looks only for problems it has rules for, so a wrong amount that still balances gets through.
+- **Photo reading of payments, receipts and transfers:** too few were tested to judge.
+- **Fields not scored:** voucher number, *Paid from*, bank-line description, line descriptions, and how an amount is split between lines.
+- **Unfamiliar receipts:** the app's instructions to the AI contain examples that look like real vouchers, so the score may be higher than on new kinds of receipts.
+- **Your answers:** the photo score is only as right as what you confirmed.
+
 ## Mac mini reader
 
 - Start / restart / switch over: `bash ~/work/mfp-vouchers/reader/setup-mac.sh`
